@@ -26,6 +26,15 @@ type HourlyBlock = {
 }
 type DailyLog = { date: string; blocks: HourlyBlock[]; categories: Category[]; distractionOptions: string[] }
 type ThemePreference = 'system' | 'light' | 'dark'
+const navigationItems = [
+  { to: '/', label: 'Today', icon: '◷' },
+  { to: '/dashboard', label: 'Overview', icon: '▦' },
+  { to: '/analytics', label: 'Analytics', icon: '↗' },
+  { to: '/goals', label: 'Goals', icon: '◎' },
+  { to: '/challenge', label: '100 days', icon: '◌' },
+  { to: '/checkins', label: 'Check-ins', icon: '✓' },
+  { to: '/experiments', label: 'Experiments', icon: '⌁' },
+]
 const legacyDistractionLabels: Record<Exclude<Distraction, 'NONE' | 'OTHER'>, string> = { PHONE: 'Phone', YOUTUBE: 'YouTube', FRIENDS: 'Friends', UNEXPECTED_WORK: 'Unexpected work', TIRED: 'Tired', PROCRASTINATION: 'Procrastination' }
 
 function addDays(date: string, days: number) {
@@ -204,6 +213,8 @@ function DailyLogPage() {
 }
 
 export default function App() {
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem('timelens-sidebar-collapsed') === 'true')
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [themePreference, setThemePreference] = useState<ThemePreference>(() => {
     const savedPreference = localStorage.getItem('timelens-theme')
     if (savedPreference === 'system' || savedPreference === 'light' || savedPreference === 'dark') return savedPreference
@@ -226,5 +237,10 @@ export default function App() {
     localStorage.setItem('timelens-theme', themePreference)
   }, [resolvedTheme, themePreference])
 
-  return <><GoogleAnalyticsPageViews /><nav className="main-nav" aria-label="Main navigation"><NavLink className="app-brand" to="/"><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span><span>Time<span>Lens</span></span></NavLink><div className="nav-links"><NavLink to="/">Today</NavLink><NavLink to="/dashboard">Overview</NavLink><NavLink to="/analytics">Analytics</NavLink><NavLink to="/goals">Goals</NavLink><NavLink to="/challenge">100 days</NavLink><NavLink to="/checkins">Check-ins</NavLink><NavLink to="/experiments">Experiments</NavLink></div><div className="nav-profile"><label className="theme-toggle"><span className="theme-label">Theme</span><select aria-label="Color theme" value={themePreference} onChange={(event) => setThemePreference(event.target.value as ThemePreference)}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><ProfilePhoto /><NavLink to="/account">Account</NavLink></div></nav><Suspense fallback={<main className="dashboard-shell"><p className="quiet">Loading…</p></main>}><Routes><Route path="/" element={<DailyLogPage />} /><Route path="/dashboard" element={<Dashboard />} /><Route path="/analytics" element={<Analytics />} /><Route path="/goals" element={<Goals />} /><Route path="/challenge" element={<Challenge />} /><Route path="/checkins" element={<Checkins />} /><Route path="/experiments" element={<Experiments />} /><Route path="/account" element={<Account />} /><Route path="/auth" element={<Auth />} /></Routes></Suspense></>
+  useEffect(() => { localStorage.setItem('timelens-sidebar-collapsed', String(sidebarCollapsed)) }, [sidebarCollapsed])
+
+  const primaryMobileItems = navigationItems.filter((item) => ['/', '/dashboard', '/goals', '/checkins'].includes(item.to))
+  const moreMobileItems = navigationItems.filter((item) => !primaryMobileItems.includes(item))
+
+  return <div className={`app-layout${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}><GoogleAnalyticsPageViews /><nav className="main-nav" aria-label="Main navigation"><div className="sidebar-heading"><NavLink className="app-brand" to="/"><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span><span>Time<span>Lens</span></span></NavLink><button className="sidebar-collapse" type="button" onClick={() => setSidebarCollapsed((value) => !value)} aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}>{sidebarCollapsed ? '›' : '‹'}</button></div><div className="nav-links">{navigationItems.map((item) => <NavLink key={item.to} to={item.to} title={sidebarCollapsed ? item.label : undefined}><span className="nav-icon" aria-hidden="true">{item.icon}</span><span className="nav-text">{item.label}</span></NavLink>)}</div><div className="nav-profile"><label className="theme-toggle"><span className="theme-label">Theme</span><select aria-label="Color theme" value={themePreference} onChange={(event) => setThemePreference(event.target.value as ThemePreference)}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><ProfilePhoto /><NavLink to="/account"><span className="nav-text">Account</span></NavLink></div></nav><nav className="mobile-nav" aria-label="Mobile navigation">{primaryMobileItems.map((item) => <NavLink key={item.to} to={item.to} onClick={() => setMobileMenuOpen(false)}><span aria-hidden="true">{item.icon}</span><small>{item.label}</small></NavLink>)}<button type="button" aria-expanded={mobileMenuOpen} aria-controls="mobile-more-menu" onClick={() => setMobileMenuOpen((value) => !value)}><span aria-hidden="true">•••</span><small>More</small></button></nav>{mobileMenuOpen && <div id="mobile-more-menu" className="mobile-more-menu" role="dialog" aria-label="More pages">{moreMobileItems.map((item) => <NavLink key={item.to} to={item.to} onClick={() => setMobileMenuOpen(false)}><span aria-hidden="true">{item.icon}</span>{item.label}</NavLink>)}<NavLink to="/account" onClick={() => setMobileMenuOpen(false)}><span aria-hidden="true">◉</span>Account</NavLink></div>}<Suspense fallback={<main className="dashboard-shell"><p className="quiet">Loading…</p></main>}><Routes><Route path="/" element={<DailyLogPage />} /><Route path="/dashboard" element={<Dashboard />} /><Route path="/analytics" element={<Analytics />} /><Route path="/goals" element={<Goals />} /><Route path="/challenge" element={<Challenge />} /><Route path="/checkins" element={<Checkins />} /><Route path="/experiments" element={<Experiments />} /><Route path="/account" element={<Account />} /><Route path="/auth" element={<Auth />} /></Routes></Suspense></div>
 }
