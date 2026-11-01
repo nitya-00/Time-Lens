@@ -25,6 +25,7 @@ type HourlyBlock = {
   missedPlanReason: string | null
 }
 type DailyLog = { date: string; blocks: HourlyBlock[]; categories: Category[]; distractionOptions: string[] }
+type ThemePreference = 'system' | 'light' | 'dark'
 const legacyDistractionLabels: Record<Exclude<Distraction, 'NONE' | 'OTHER'>, string> = { PHONE: 'Phone', YOUTUBE: 'YouTube', FRIENDS: 'Friends', UNEXPECTED_WORK: 'Unexpected work', TIRED: 'Tired', PROCRASTINATION: 'Procrastination' }
 
 function addDays(date: string, days: number) {
@@ -203,7 +204,27 @@ function DailyLogPage() {
 }
 
 export default function App() {
-  const [dark, setDark] = useState(() => localStorage.getItem('timelens-dark-mode') !== 'false')
-  useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; localStorage.setItem('timelens-dark-mode', String(dark)) }, [dark])
-  return <><GoogleAnalyticsPageViews /><nav className="main-nav" aria-label="Main navigation"><NavLink className="app-brand" to="/"><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span><span>Time<span>Lens</span></span></NavLink><div className="nav-links"><NavLink to="/">Today</NavLink><NavLink to="/dashboard">Overview</NavLink><NavLink to="/analytics">Analytics</NavLink><NavLink to="/goals">Goals</NavLink><NavLink to="/challenge">100 days</NavLink><NavLink to="/checkins">Check-ins</NavLink><NavLink to="/experiments">Experiments</NavLink></div><div className="nav-profile"><button className="theme-toggle" type="button" onClick={() => setDark(value => !value)}>{dark ? '☀' : '☾'} <span>{dark ? 'Light mode' : 'Dark mode'}</span></button><ProfilePhoto /><NavLink to="/account">Account</NavLink></div></nav><Suspense fallback={<main className="dashboard-shell"><p className="quiet">Loading…</p></main>}><Routes><Route path="/" element={<DailyLogPage />} /><Route path="/dashboard" element={<Dashboard />} /><Route path="/analytics" element={<Analytics />} /><Route path="/goals" element={<Goals />} /><Route path="/challenge" element={<Challenge />} /><Route path="/checkins" element={<Checkins />} /><Route path="/experiments" element={<Experiments />} /><Route path="/account" element={<Account />} /><Route path="/auth" element={<Auth />} /></Routes></Suspense></>
+  const [themePreference, setThemePreference] = useState<ThemePreference>(() => {
+    const savedPreference = localStorage.getItem('timelens-theme')
+    if (savedPreference === 'system' || savedPreference === 'light' || savedPreference === 'dark') return savedPreference
+    return localStorage.getItem('timelens-dark-mode') === 'false' ? 'light' : 'system'
+  })
+  const [systemPrefersDark, setSystemPrefersDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
+  const resolvedTheme = themePreference === 'system' ? (systemPrefersDark ? 'dark' : 'light') : themePreference
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
+    const updateSystemTheme = (event: MediaQueryListEvent) => setSystemPrefersDark(event.matches)
+    setSystemPrefersDark(mediaQuery.matches)
+    mediaQuery.addEventListener('change', updateSystemTheme)
+    return () => mediaQuery.removeEventListener('change', updateSystemTheme)
+  }, [])
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = resolvedTheme
+    document.documentElement.style.colorScheme = resolvedTheme
+    localStorage.setItem('timelens-theme', themePreference)
+  }, [resolvedTheme, themePreference])
+
+  return <><GoogleAnalyticsPageViews /><nav className="main-nav" aria-label="Main navigation"><NavLink className="app-brand" to="/"><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span><span>Time<span>Lens</span></span></NavLink><div className="nav-links"><NavLink to="/">Today</NavLink><NavLink to="/dashboard">Overview</NavLink><NavLink to="/analytics">Analytics</NavLink><NavLink to="/goals">Goals</NavLink><NavLink to="/challenge">100 days</NavLink><NavLink to="/checkins">Check-ins</NavLink><NavLink to="/experiments">Experiments</NavLink></div><div className="nav-profile"><label className="theme-toggle"><span className="theme-label">Theme</span><select aria-label="Color theme" value={themePreference} onChange={(event) => setThemePreference(event.target.value as ThemePreference)}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><ProfilePhoto /><NavLink to="/account">Account</NavLink></div></nav><Suspense fallback={<main className="dashboard-shell"><p className="quiet">Loading…</p></main>}><Routes><Route path="/" element={<DailyLogPage />} /><Route path="/dashboard" element={<Dashboard />} /><Route path="/analytics" element={<Analytics />} /><Route path="/goals" element={<Goals />} /><Route path="/challenge" element={<Challenge />} /><Route path="/checkins" element={<Checkins />} /><Route path="/experiments" element={<Experiments />} /><Route path="/account" element={<Account />} /><Route path="/auth" element={<Auth />} /></Routes></Suspense></>
 }
