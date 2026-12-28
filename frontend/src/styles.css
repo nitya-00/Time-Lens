@@ -100,3 +100,8 @@ html,body,#root{width:100%;min-height:100%;overflow-x:hidden}body{overflow-y:aut
 .auth-page { margin-left: 0 }
 .manual-habit button { color: #1b1b1b; background: #fff; border-color: #aaa }
 :root[data-theme=dark] .manual-habit button { color: #fff; background: #242424; border-color: #777 }
+.friends .sharing-dates { display:flex;flex-wrap:wrap;gap:.8rem;align-items:center;margin:1rem 0 }
+.friends .sharing-dates label { margin:0;max-width:100% }
+.friends .sharing-dates label:first-child,.friends .sharing-dates small { flex-basis:100% }
+.friends select,.friends input[type=date] { display:block;max-width:100%;margin-top:.4rem;padding:.6rem;border:1px solid #8888;border-radius:.6rem;font:inherit;color:inherit;background:transparent }
+.friends .sharing-dates button:disabled { opacity:.55 }

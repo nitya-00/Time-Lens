@@ -248,6 +248,10 @@ model Friendship {
   accepted Boolean @default(false)
   senderDay Boolean @default(false)
   recipientDay Boolean @default(false)
+  senderFrom DateTime? @db.Date
+  senderTo DateTime? @db.Date
+  recipientFrom DateTime? @db.Date
+  recipientTo DateTime? @db.Date
   senderStatus Boolean @default(false)
   recipientStatus Boolean @default(false)
   senderSeen DateTime?

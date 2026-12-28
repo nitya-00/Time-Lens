@@ -7,6 +7,8 @@ import { todayInTimeZone } from '../lib/dates.js'
 const router = Router()
 const links = prisma.friendship
 const unavailable = { message: 'Connection or shared day unavailable.' }
+const key = (date: Date) => date.toISOString().slice(0, 10)
+const range = (from: Date | null, to: Date | null) => from && to ? { from: key(from), to: key(to) } : null
 const membership = (id: string) => [{ senderId: id }, { recipientId: id }]
 
 router.use((_req, res, next) => {
@@ -41,6 +43,8 @@ router.get('/', async (_req, res) => {
     const status = sent ? row.recipientStatus : row.senderStatus
     return {
       ...base, state: 'accepted',
+      sharedDates: sent ? range(row.senderFrom, row.senderTo) : range(row.recipientFrom, row.recipientTo),
+      viewDates: sent ? range(row.recipientFrom, row.recipientTo) : range(row.senderFrom, row.senderTo),
       shareDay: sent ? row.senderDay : row.recipientDay,
       shareStatus: sent ? row.senderStatus : row.recipientStatus,
       canView: sent ? row.recipientDay : row.senderDay,
@@ -73,52 +77,71 @@ router.delete('/:id', async (req, res) => {
   res.sendStatus(204)
 })
 
-const setting = z.strictObject({ field: z.enum(['day', 'status']), enabled: z.boolean() })
+const calendarKey = z.iso.date().refine(value => !value.startsWith('0000'))
+const setting = z.discriminatedUnion('field', [
+  z.strictObject({ field: z.literal('status'), enabled: z.boolean() }),
+  z.strictObject({ field: z.literal('day'), enabled: z.boolean(),
+    dates: z.strictObject({ from: calendarKey, to: calendarKey }).optional()
+  }).refine(({ enabled, dates }) => !dates || (enabled && dates.from <= dates.to))
+])
 router.patch('/:id', async (req, res) => {
   const parsed = setting.safeParse(req.body)
   if (!parsed.success) return res.status(400).json({ message: 'Choose one sharing setting.' })
   const { field, enabled } = parsed.data
   const me = requireUserId()
   const where = { id: req.params.id, accepted: true }
+  const dates = field === 'day' && parsed.data.dates
+  const from = dates ? new Date(dates.from) : null
+  const to = dates ? new Date(dates.to) : null
   const seen = enabled ? new Date() : null
   const [sent, received] = await prisma.$transaction([
     links.updateMany({ where: { ...where, senderId: me },
-      data: field === 'day' ? { senderDay: enabled } : { senderStatus: enabled, senderSeen: seen } }),
+      data: field === 'day' ? { senderDay: enabled, senderFrom: from, senderTo: to } : { senderStatus: enabled, senderSeen: seen } }),
     links.updateMany({ where: { ...where, recipientId: me },
-      data: field === 'day' ? { recipientDay: enabled } : { recipientStatus: enabled, recipientSeen: seen } })
+      data: field === 'day' ? { recipientDay: enabled, recipientFrom: from, recipientTo: to } : { recipientStatus: enabled, recipientSeen: seen } })
   ])
   if (!sent.count && !received.count) return res.status(404).json(unavailable)
   res.sendStatus(204)
 })
 
-router.get('/:id/today', async (req, res) => {
+router.get(['/:id/today', '/:id/days/:date'], async (req, res) => {
+  const requested = req.params.date as string | undefined
+  if (requested && !calendarKey.safeParse(requested).success) return res.status(404).json(unavailable)
   const me = requireUserId()
-  const where = { id: req.params.id, accepted: true, OR: [
+  const where = { id: String(req.params.id), accepted: true, OR: [
     { senderId: me, recipientDay: true }, { recipientId: me, senderDay: true }
   ] }
   const profile = { select: { id: true, timeZone: true } }
-  const link = await links.findFirst({ where, select: { sender: profile, recipient: profile } })
-  if (!link) return res.status(404).json(unavailable)
-  const owner = link.sender.id === me ? link.recipient : link.sender
-  const date = todayInTimeZone(owner.timeZone)
+  async function authorizedDay() {
+    const link = await links.findFirst({ where, include: { sender: profile, recipient: profile } })
+    if (!link) return
+    const sent = link.sender.id === me
+    const owner = sent ? link.recipient : link.sender
+    const dates = sent ? range(link.recipientFrom, link.recipientTo) : range(link.senderFrom, link.senderTo)
+    const today = key(todayInTimeZone(owner.timeZone))
+    const day = requested ?? today
+    if (dates ? day < dates.from || day > dates.to : day !== today) return
+    return { userId: owner.id, date: new Date(day) }
+  }
+  const log = await authorizedDay()
+  if (!log) return res.status(404).json(unavailable)
+  const { userId, date } = log
   const blocks = await prisma.hourlyBlock.findMany({
-    where: { dailyLog: { userId: owner.id, date } },
+    where: { dailyLog: log },
     select: { hourIndex: true, activity: true, category: { select: { name: true, userId: true } } },
     orderBy: { hourIndex: 'asc' }
   })
   const totals = new Map<string, number>()
   const activities = blocks.flatMap(({ hourIndex, activity, category }) => {
-    const name = category && (category.userId === null || category.userId === owner.id) ? category.name : null
+    const name = category && (category.userId === null || category.userId === userId) ? category.name : null
     if (!name && !activity) return []
     const key = name ?? 'Uncategorized'
     totals.set(key, (totals.get(key) ?? 0) + 1)
     return [{ hourIndex, activity, category: name }]
   })
   // Recheck consent and the owner's calendar day after reading the log.
-  const current = await links.findFirst({ where, select: { sender: profile, recipient: profile } })
-  if (!current) return res.status(404).json(unavailable)
-  const zone = current.sender.id === me ? current.recipient.timeZone : current.sender.timeZone
-  if (+todayInTimeZone(zone) !== +date) return res.status(404).json(unavailable)
+  const current = await authorizedDay()
+  if (!current || current.userId !== userId || +current.date !== +date) return res.status(404).json(unavailable)
   res.json({ date: date.toISOString().slice(0, 10), activities, hours: Object.fromEntries(totals) })
 })
 

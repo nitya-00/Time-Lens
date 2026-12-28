@@ -94,3 +94,31 @@ test('acceptance, scoped consent, owner-local day, status and revocation', async
   await b.client.delete(path).expect(204)
   await a.client.get(today).expect(404)
 })
+
+test('fixed sharing includes both endpoints, isolates directions and revokes old dates', async () => {
+  const a = await account()
+  const b = await account()
+  await a.client.post(root).send({ email: b.email }).expect(202)
+  const path = root + '/' + (await b.client.get(root)).body[0].id
+  await b.client.post(path + '/accept').expect(204)
+  const dates = { from: '2024-02-28', to: '2024-03-01' }
+  const share = { field: 'day', enabled: true, dates }
+  for (const from of ['2024-03-02', '2024-02-30']) {
+    await b.client.patch(path).send({ ...share, dates: { ...dates, from } }).expect(400)
+  }
+  await b.client.patch(path).send(share).expect(204)
+  assert.deepEqual((await a.client.get(root)).body[0].viewDates, dates)
+  assert.deepEqual((await b.client.get(root)).body[0].sharedDates, dates)
+  const day = path + '/days/'
+  for (const date of [dates.from, '2024-02-29', dates.to]) {
+    assert.equal((await a.client.get(day + date).expect(200)).body.date, date)
+  }
+  await a.client.get(day + '2024-02-27').expect(404)
+  await a.client.get(day + '2024-03-02').expect(404)
+  await a.client.get(path + '/today').expect(404)
+  await b.client.get(day + dates.from).expect(404)
+  await b.client.patch(path).send({ ...share, dates: { ...dates, from: dates.to } }).expect(204)
+  await a.client.get(day + dates.from).expect(404)
+  await b.client.patch(path).send({ field: 'day', enabled: false }).expect(204)
+  await a.client.get(day + dates.to).expect(404)
+})

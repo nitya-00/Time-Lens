@@ -2,11 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiFetch } from './lib/api'
 
+type Dates = { from: string, to: string }
 type Friend = {
   id: string
   name?: string
   email: string
   state: 'sent' | 'received' | 'accepted'
+  sharedDates?: Dates
+  viewDates?: Dates
   shareDay?: boolean
   shareStatus?: boolean
   active?: boolean
@@ -18,9 +21,43 @@ type Day = {
   activities: { hourIndex: number, activity: string | null, category: string | null }[]
 }
 
+function countDays({ from, to }: Dates) {
+  const count = (Date.parse(to) - Date.parse(from)) / 86400000 + 1
+  return count === 1 ? '1 day' : count + ' days'
+}
+
+function Sharing({ friend, busy, save }: { friend: Friend, busy: boolean, save: (body: object) => void }) {
+  const initial = friend.sharedDates ? 'fixed' : friend.shareDay ? 'today' : 'private'
+  const [mode, setMode] = useState(initial)
+  const [from, setFrom] = useState(friend.sharedDates?.from ?? '')
+  const [to, setTo] = useState(friend.sharedDates?.to ?? '')
+  const valid = from && to && from <= to
+  const changed = mode !== initial || (mode === 'fixed' && (from !== friend.sharedDates?.from || to !== friend.sharedDates?.to))
+  return <form className="sharing-dates" onSubmit={event => {
+    event.preventDefault()
+    save({ field: 'day', enabled: mode !== 'private', dates: mode === 'fixed' ? { from, to } : undefined })
+  }}>
+    <label>Hourly activities, categories and daily totals
+      <select value={mode} disabled={busy} onChange={e => setMode(e.target.value)}>
+        <option value="private">Private</option>
+        <option value="today">Current day · updates at midnight</option>
+        <option value="fixed">Specific dates</option>
+      </select>
+    </label>
+    {mode === 'fixed' && <>
+      <label>From<input type="date" required disabled={busy} value={from} onChange={e => setFrom(e.target.value)} /></label>
+      <label>Through<input type="date" required disabled={busy} min={from} value={to} onChange={e => setTo(e.target.value)} /></label>
+      <span aria-live="polite">{valid ? countDays({ from, to }) : from && to ? 'End date must be on or after start.' : ''}</span>
+    </>}
+    {changed && <button disabled={busy || (mode === 'fixed' && !valid)}>{mode === 'private' ? 'Stop sharing' : 'Save sharing'}</button>}
+    {changed && <small>Currently shared — {friend.sharedDates ? friend.sharedDates.from + ' through ' + friend.sharedDates.to : friend.shareDay ? 'current day' : 'nothing'}</small>}
+  </form>
+}
+
 export default function Friends() {
   const [friends, setFriends] = useState<Friend[]>([])
   const [selected, select] = useState('')
+  const [viewDate, setViewDate] = useState('')
   const [day, setDay] = useState<Day>()
   const [email, setEmail] = useState('')
   const [notice, setNotice] = useState('')
@@ -52,12 +89,20 @@ export default function Friends() {
         if (signal.aborted) return
         setFriends(rows)
         setState('ready')
-        if (!rows.some(row => row.id === selected && row.canView)) {
+        const peer = rows.find(row => row.id === selected && row.canView)
+        if (!peer) {
           setDay(undefined)
           select('')
           return
         }
-        const result = await apiFetch('/api/friends/' + selected + '/today', { signal })
+        const dates = peer.viewDates
+        const date = dates && (viewDate >= dates.from && viewDate <= dates.to ? viewDate : dates.from)
+        if ((date ?? '') !== viewDate) {
+          setDay(undefined)
+          setViewDate(date ?? '')
+          return
+        }
+        const result = await apiFetch('/api/friends/' + selected + (date ? '/days/' + date : '/today'), { signal })
         const data = result.ok ? await result.json() : undefined
         if (!signal.aborted) {
           setDay(data)
@@ -79,7 +124,7 @@ export default function Friends() {
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', load)
     }
-  }, [selected, revision])
+  }, [selected, revision, viewDate])
 
   async function change(path: string, method: string, body?: object) {
     if (pending.current) return
@@ -120,7 +165,7 @@ export default function Friends() {
           <input name="friendEmail" type="email" required aria-label="Friend’s email" placeholder="Friend’s email" value={email} onChange={event => setEmail(event.target.value)} />
           <button disabled={busy}>Send request</button>
         </form>
-        <p className="quiet">Each setting applies only to that friend until you turn it off. Your shared day updates at midnight in your account time zone. Active means TimeLens was visible in the last 90 seconds.</p>
+        <p className="quiet">Each setting applies only to that friend until you turn it off. Dates use your account time zone. Specific dates stay visible until you change sharing, including later edits. Active means TimeLens was visible in the last 90 seconds.</p>
         <div role="status">{notice}</div>
       </section>
       {friends.map(friend => {
@@ -131,14 +176,24 @@ export default function Friends() {
             {friend.active !== undefined && (friend.active ? ' · Active now' : ' · Away')}</div>
           <h2>{friend.name ?? friend.email}</h2>{friend.name && <div className="quiet">{friend.email}</div>}
           {accepted && <>
-            <label><input name={`shareDay-${friend.id}`} type="checkbox" disabled={busy} checked={friend.shareDay}
-              onChange={e => change(path, 'PATCH', { field: 'day', enabled: e.target.checked })} /> Share my hourly activities, categories and daily totals</label>
+            <Sharing key={JSON.stringify([friend.shareDay, friend.sharedDates])} friend={friend} busy={busy}
+              save={body => change(path, 'PATCH', body)} />
             <label><input name={`shareStatus-${friend.id}`} type="checkbox" disabled={busy} checked={friend.shareStatus}
               onChange={e => change(path, 'PATCH', { field: 'status', enabled: e.target.checked })} /> Share my active status</label>
             {friend.canView ? <button onClick={() => {
               setDay(undefined)
+              setViewDate(friend.viewDates?.from ?? '')
               select(selected === friend.id ? '' : friend.id)
-            }}>{selected === friend.id ? 'Close day' : 'View their day'}</button> : <p className="quiet">Their day is private.</p>}
+            }}>{selected === friend.id ? 'Close day' : friend.viewDates ? 'View shared dates' : 'View their day'}</button> : <p className="quiet">Their day is private.</p>}
+            {friend.canView && selected === friend.id && friend.viewDates && <label>
+              {friend.viewDates.from} through {friend.viewDates.to} · {countDays(friend.viewDates)}
+              <input aria-label="View shared date" type="date" min={friend.viewDates.from} max={friend.viewDates.to}
+                value={viewDate} onChange={e => {
+                  if (!e.target.value || !e.target.validity.valid) return
+                  setDay(undefined)
+                  setViewDate(e.target.value)
+                }} />
+            </label>}
             {friend.canView && selected === friend.id && day && <div>
               <h3>{day.date} · {day.activities.length} hours logged</h3>
               <p>{Object.entries(day.hours).map(([name, hours]) => name + ' ' + hours + 'h').join(' · ')}</p>
