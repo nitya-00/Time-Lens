@@ -117,7 +117,7 @@ export default function Friends() {
           event.preventDefault()
           void change('', 'POST', { email })
         }}>
-          <input type="email" required aria-label="Friend’s email" placeholder="Friend’s email" value={email} onChange={event => setEmail(event.target.value)} />
+          <input name="friendEmail" type="email" required aria-label="Friend’s email" placeholder="Friend’s email" value={email} onChange={event => setEmail(event.target.value)} />
           <button disabled={busy}>Send request</button>
         </form>
         <p className="quiet">Each setting applies only to that friend until you turn it off. Your shared day updates at midnight in your account time zone. Active means TimeLens was visible in the last 90 seconds.</p>
@@ -131,9 +131,9 @@ export default function Friends() {
             {friend.active !== undefined && (friend.active ? ' · Active now' : ' · Away')}</div>
           <h2>{friend.name ?? friend.email}</h2>{friend.name && <div className="quiet">{friend.email}</div>}
           {accepted && <>
-            <label><input type="checkbox" disabled={busy} checked={friend.shareDay}
+            <label><input name={`shareDay-${friend.id}`} type="checkbox" disabled={busy} checked={friend.shareDay}
               onChange={e => change(path, 'PATCH', { field: 'day', enabled: e.target.checked })} /> Share my hourly activities, categories and daily totals</label>
-            <label><input type="checkbox" disabled={busy} checked={friend.shareStatus}
+            <label><input name={`shareStatus-${friend.id}`} type="checkbox" disabled={busy} checked={friend.shareStatus}
               onChange={e => change(path, 'PATCH', { field: 'status', enabled: e.target.checked })} /> Share my active status</label>
             {friend.canView ? <button onClick={() => {
               setDay(undefined)

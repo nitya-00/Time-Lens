@@ -1,0 +1,13 @@
+{
+  "rewrites": [
+    { "source": "/dashboard", "destination": "/index.html" },
+    { "source": "/analytics", "destination": "/index.html" },
+    { "source": "/goals", "destination": "/index.html" },
+    { "source": "/challenge", "destination": "/index.html" },
+    { "source": "/checkins", "destination": "/index.html" },
+    { "source": "/experiments", "destination": "/index.html" },
+    { "source": "/friends", "destination": "/index.html" },
+    { "source": "/account", "destination": "/index.html" },
+    { "source": "/auth", "destination": "/index.html" }
+  ]
+}

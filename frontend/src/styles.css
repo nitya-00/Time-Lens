@@ -90,3 +90,10 @@ html,body,#root{width:100%;min-height:100%;overflow-x:hidden}body{overflow-y:aut
 .friends button:hover { background:#8882 }
 .friends form button { background:#495ac2;color:white;margin:0 }
 .friends form button:hover { background:#39489e }
+.habit-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+}
+.habit-card { min-width: 0; overflow-wrap: anywhere }
+.habit-card .habit-summary, .habit-card .experiment-periods {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
