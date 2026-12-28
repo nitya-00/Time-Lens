@@ -16,6 +16,7 @@ model User {
   displayName  String       @default("My profile")
   createdAt    DateTime     @default(now())
   passwordHash String?
+  sessionVersion Int @default(0)
   productiveDayEnabled Boolean @default(false)
   productiveStudyHours Float @default(0)
   productiveWorkHours  Float @default(0)

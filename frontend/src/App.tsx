@@ -1,6 +1,6 @@
 import { ChangeEvent, lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { apiFetch, localDateInput } from './lib/api'
-import { NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { GuestPreview } from './GuestPreview'
 import { trackPageView } from './lib/googleAnalytics'
 const Dashboard = lazy(() => import('./Dashboard'))
@@ -205,7 +205,7 @@ function DailyLogPage() {
               <td><select name={`category-${block.hourIndex}`} aria-label={`${hourLabel(block.hourIndex)} category`} value={block.categoryId ?? ''} onChange={(event) => { const category = categories.find((item) => item.id === event.target.value); updateAndSave(block.hourIndex, { categoryId: event.target.value || null, category: category ? { name: category.name } : null }) }}><option value="">—</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></td>
               <td><input name={`activity-${block.hourIndex}`} aria-label={`${hourLabel(block.hourIndex)} activity`} value={block.activity ?? ''} placeholder="What did you do?" onChange={(event) => updateAndSave(block.hourIndex, { activity: event.target.value }, 700)} onBlur={() => { clearTimeout(debounceTimers.current[block.hourIndex]); void saveLatest(block.hourIndex) }} /></td>
               <td><select name={`plannedTask-${block.hourIndex}`} aria-label={`${hourLabel(block.hourIndex)} planned task`} value={block.plannedTask ?? ''} onChange={(event) => updateAndSave(block.hourIndex, { plannedTask: event.target.value || null })}><option value="">Optional</option>{categories.map((category) => <option key={category.id} value={category.name}>{category.name}</option>)}</select></td>
-              <td><select name={`distraction-${block.hourIndex}`} aria-label={`${hourLabel(block.hourIndex)} distraction`} value={block.distraction === 'NONE' ? '' : block.customDistraction ?? (block.distraction === 'OTHER' ? 'Other' : legacyDistractionLabels[block.distraction])} onChange={(event) => { const label = event.target.value; updateAndSave(block.hourIndex, label ? { distraction: 'OTHER', customDistraction: label } : { distraction: 'NONE', customDistraction: null }) }}><option value="">None</option>{[...new Set([...distractionOptions, ...Object.values(legacyDistractionLabels), block.distraction === 'OTHER' && !block.customDistraction ? 'Other' : ''])].filter(Boolean).map((label) => <option key={label} value={label}>{label}</option>)}</select></td>
+              <td><select name={`distraction-${block.hourIndex}`} aria-label={`${hourLabel(block.hourIndex)} distraction`} value={distractionLabel(block)} onChange={(event) => { const label = event.target.value; updateAndSave(block.hourIndex, label ? { distraction: 'OTHER', customDistraction: label } : { distraction: 'NONE', customDistraction: null }) }}><option value="">None</option>{distractionLabel(block) && !distractionOptions.includes(distractionLabel(block)) && <option disabled value={distractionLabel(block)}>{distractionLabel(block)} (removed)</option>}{distractionOptions.map((label) => <option key={label} value={label}>{label}</option>)}</select></td>
             </tr>)}
           </tbody>
         </table>
@@ -214,7 +214,39 @@ function DailyLogPage() {
   )
 }
 
+function distractionLabel(block: HourlyBlock) {
+  if (block.distraction === 'NONE') return ''
+  return block.customDistraction ?? (block.distraction === 'OTHER' ? 'Other' : legacyDistractionLabels[block.distraction])
+}
+
 export default function App() {
+  const [state, setState] = useState<'loading' | 'guest' | 'signedIn' | 'error'>('loading')
+  useEffect(() => {
+    const controller = new AbortController()
+    async function check() {
+      try {
+        const response = await apiFetch('/api/auth/session', { signal: controller.signal })
+        if (!response.ok) throw new Error()
+        const { authenticated } = await response.json()
+        if (!controller.signal.aborted) setState(authenticated === true ? 'signedIn' : 'guest')
+      } catch {
+        if (!controller.signal.aborted) setState('error')
+      }
+    }
+    void check()
+    window.addEventListener('timelens-unauthorized', check)
+    return () => {
+      controller.abort()
+      window.removeEventListener('timelens-unauthorized', check)
+    }
+  }, [])
+  if (state === 'error') return <main>Could not check your session. <button onClick={() => location.reload()}>Retry</button></main>
+  if (state === 'loading') return <main>Checking your session…</main>
+  if (state === 'guest') return <Suspense fallback="Loading sign in…"><Auth /></Suspense>
+  return <SignedInApp />
+}
+
+function SignedInApp() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem('timelens-sidebar-collapsed') === 'true')
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [themePreference, setThemePreference] = useState<ThemePreference>(() => {
@@ -257,5 +289,5 @@ export default function App() {
   const primaryMobileItems = navigationItems.filter((item) => ['/', '/dashboard', '/goals', '/checkins'].includes(item.to))
   const moreMobileItems = navigationItems.filter((item) => !primaryMobileItems.includes(item))
 
-  return <div className={`app-layout${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}><GoogleAnalyticsPageViews /><nav className="main-nav" aria-label="Main navigation"><div className="sidebar-heading"><NavLink className="app-brand" to="/"><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span><span>Time<span>Lens</span></span></NavLink><button className="sidebar-collapse" type="button" onClick={() => setSidebarCollapsed((value) => !value)} aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}>{sidebarCollapsed ? '›' : '‹'}</button></div><div className="nav-links">{navigationItems.map((item) => <NavLink key={item.to} to={item.to} title={sidebarCollapsed ? item.label : undefined}><span className="nav-icon" aria-hidden="true">{item.icon}</span><span className="nav-text">{item.label}</span></NavLink>)}</div><div className="nav-profile"><label className="theme-toggle"><span className="theme-label">Theme</span><select name="colorTheme" aria-label="Color theme" value={themePreference} onChange={(event) => setThemePreference(event.target.value as ThemePreference)}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><ProfilePhoto /><NavLink to="/account"><span className="nav-text">Account</span></NavLink></div></nav><nav className="mobile-nav" aria-label="Mobile navigation">{primaryMobileItems.map((item) => <NavLink key={item.to} to={item.to} onClick={() => setMobileMenuOpen(false)}><span aria-hidden="true">{item.icon}</span><small>{item.label}</small></NavLink>)}<button type="button" aria-expanded={mobileMenuOpen} aria-controls="mobile-more-menu" onClick={() => setMobileMenuOpen((value) => !value)}><span aria-hidden="true">•••</span><small>More</small></button></nav>{mobileMenuOpen && <div id="mobile-more-menu" className="mobile-more-menu" role="dialog" aria-label="More pages">{moreMobileItems.map((item) => <NavLink key={item.to} to={item.to} onClick={() => setMobileMenuOpen(false)}><span aria-hidden="true">{item.icon}</span>{item.label}</NavLink>)}<NavLink to="/account" onClick={() => setMobileMenuOpen(false)}><span aria-hidden="true">◉</span>Account</NavLink></div>}<Suspense fallback={<main className="dashboard-shell"><p className="quiet">Loading…</p></main>}><Routes><Route path="/" element={<DailyLogPage />} /><Route path="/dashboard" element={<Dashboard />} /><Route path="/analytics" element={<Analytics />} /><Route path="/goals" element={<Goals />} /><Route path="/challenge" element={<Challenge />} /><Route path="/checkins" element={<Checkins />} /><Route path="/experiments" element={<Experiments />} /><Route path="/friends" element={<Friends />} /><Route path="/account" element={<Account />} /><Route path="/auth" element={<Auth />} /></Routes></Suspense></div>
+  return <div className={`app-layout${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}><GoogleAnalyticsPageViews /><nav className="main-nav" aria-label="Main navigation"><div className="sidebar-heading"><NavLink className="app-brand" to="/"><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span><span>Time<span>Lens</span></span></NavLink><button className="sidebar-collapse" type="button" onClick={() => setSidebarCollapsed((value) => !value)} aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}>{sidebarCollapsed ? '›' : '‹'}</button></div><div className="nav-links">{navigationItems.map((item) => <NavLink key={item.to} to={item.to} title={sidebarCollapsed ? item.label : undefined}><span className="nav-icon" aria-hidden="true">{item.icon}</span><span className="nav-text">{item.label}</span></NavLink>)}</div><div className="nav-profile"><label className="theme-toggle"><span className="theme-label">Theme</span><select name="colorTheme" aria-label="Color theme" value={themePreference} onChange={(event) => setThemePreference(event.target.value as ThemePreference)}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><ProfilePhoto /><NavLink to="/account"><span className="nav-text">Account</span></NavLink></div></nav><nav className="mobile-nav" aria-label="Mobile navigation">{primaryMobileItems.map((item) => <NavLink key={item.to} to={item.to} onClick={() => setMobileMenuOpen(false)}><span aria-hidden="true">{item.icon}</span><small>{item.label}</small></NavLink>)}<button type="button" aria-expanded={mobileMenuOpen} aria-controls="mobile-more-menu" onClick={() => setMobileMenuOpen((value) => !value)}><span aria-hidden="true">•••</span><small>More</small></button></nav>{mobileMenuOpen && <div id="mobile-more-menu" className="mobile-more-menu" role="dialog" aria-label="More pages">{moreMobileItems.map((item) => <NavLink key={item.to} to={item.to} onClick={() => setMobileMenuOpen(false)}><span aria-hidden="true">{item.icon}</span>{item.label}</NavLink>)}<NavLink to="/account" onClick={() => setMobileMenuOpen(false)}><span aria-hidden="true">◉</span>Account</NavLink></div>}<Suspense fallback={<main className="dashboard-shell"><p className="quiet">Loading…</p></main>}><Routes><Route path="/" element={<DailyLogPage />} /><Route path="/dashboard" element={<Dashboard />} /><Route path="/analytics" element={<Analytics />} /><Route path="/goals" element={<Goals />} /><Route path="/challenge" element={<Challenge />} /><Route path="/checkins" element={<Checkins />} /><Route path="/experiments" element={<Experiments />} /><Route path="/friends" element={<Friends />} /><Route path="/account" element={<Account />} /><Route path="/auth" element={<Navigate to="/" replace />} /></Routes></Suspense></div>
 }

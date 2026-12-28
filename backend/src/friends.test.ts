@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
-import request from 'supertest'
+import request from './testing/http.js'
 import jwt from 'jsonwebtoken'
 import app from './app.js'
 import { prisma } from './lib/prisma.js'

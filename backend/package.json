@@ -12,7 +12,7 @@
     "db:reconcile-categories": "tsx prisma/reconcileLegacyCategories.ts",
     "dev": "tsx watch src/server.ts",
     "start": "node dist/server.js",
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json",
     "lint": "tsc -p tsconfig.json --noEmit",
     "test": "tsx --test src/*.test.ts src/**/*.test.ts",
     "test:performance": "tsx --test ../testing/performance/*.test.ts"

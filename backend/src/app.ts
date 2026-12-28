@@ -11,7 +11,7 @@ import insightsRouter from './routes/insights.js'
 import experimentsRouter from './routes/experiments.js'
 import friendsRouter from './routes/friends.js'
 import authRouter from './routes/auth.js'
-import { AuthenticationError, sessionContext } from './lib/authContext.js'
+import { AuthenticationError, requireUserId, sessionContext } from './lib/authContext.js'
 
 const app = express()
 
@@ -37,7 +37,6 @@ app.use((request, response, next) => {
   next()
 })
 app.use(sessionContext)
-app.use('/api/friends', friendsRouter)
 
 app.get('/api/health', (_request, response) => {
   response.json({
@@ -45,6 +44,13 @@ app.get('/api/health', (_request, response) => {
     frontendOrigin: process.env.FRONTEND_ORIGIN
   })
 })
+app.use('/api', (request, _response, next) => {
+  const publicAuth = request.method === 'POST' && /^\/auth\/(register|login|logout)\/?$/.test(request.path)
+  const sessionProbe = ['GET', 'HEAD'].includes(request.method) && /^\/auth\/session\/?$/.test(request.path)
+  if (!publicAuth && !sessionProbe) requireUserId()
+  next()
+})
+app.use('/api/friends', friendsRouter)
 app.use('/api', authRouter)
 app.use('/api', dailyLogRouter)
 app.use('/api', analyticsRouter)

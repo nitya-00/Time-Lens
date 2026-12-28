@@ -1,7 +1,11 @@
 const apiOrigin = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '')
 
-export function apiFetch(path: string, options: RequestInit = {}) {
-  return fetch(`${apiOrigin}${path}`, { ...options, credentials: 'include' })
+export async function apiFetch(path: string, options: RequestInit = {}) {
+  const response = await fetch(`${apiOrigin}${path}`, { ...options, credentials: 'include' })
+  if (response.status === 401 && !['/api/auth/session', '/api/auth/login', '/api/auth/register'].includes(path)) {
+    window.dispatchEvent(new Event('timelens-unauthorized'))
+  }
+  return response
 }
 
 export function localDateInput(date = new Date()) {

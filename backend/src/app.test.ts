@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
-import request from 'supertest'
+import request from './testing/http.js'
 import app from './app.js'
 import { prisma } from './lib/prisma.js'
 const agent = request.agent(app)
@@ -12,7 +12,9 @@ before(async () => {
   assert.equal(response.status, 200)
   assert.match(response.headers['set-cookie'][0], /Max-Age=604800/)
   // The production cookie is Secure; explicitly retain it for Supertest's HTTP-only in-memory server.
-  agent.set('Cookie', response.headers['set-cookie'])
+  if (response.headers['set-cookie'][0].includes('Secure')) {
+    agent.set('Cookie', response.headers['set-cookie'][0].split(';')[0])
+  }
   testUserId = (await prisma.user.findUniqueOrThrow({ where: { email } })).id
 })
 
