@@ -8,6 +8,8 @@ datasource db {
 }
 
 model User {
+  sentRequests Friendship[] @relation("Sender")
+  receivedRequests Friendship[] @relation("Recipient")
   id           String       @id @default(cuid())
   authUserId   String?      @unique @db.Uuid
   email        String?      @unique
@@ -233,4 +235,23 @@ enum CheckInPeriod {
   MORNING
   AFTERNOON
   NIGHT
+}
+
+model Friendship {
+  id String @id @default(cuid())
+  senderId String
+  recipientId String
+  invitedEmail String
+  sender User @relation("Sender", fields: [senderId], references: [id], onDelete: Cascade)
+  recipient User @relation("Recipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  accepted Boolean @default(false)
+  senderDay Boolean @default(false)
+  recipientDay Boolean @default(false)
+  senderStatus Boolean @default(false)
+  recipientStatus Boolean @default(false)
+  senderSeen DateTime?
+  recipientSeen DateTime?
+
+  @@index([senderId])
+  @@index([recipientId])
 }

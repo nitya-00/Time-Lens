@@ -9,6 +9,7 @@ import checkinsRouter from './routes/checkins.js'
 import remindersRouter from './routes/reminders.js'
 import insightsRouter from './routes/insights.js'
 import experimentsRouter from './routes/experiments.js'
+import friendsRouter from './routes/friends.js'
 import authRouter from './routes/auth.js'
 import { AuthenticationError, sessionContext } from './lib/authContext.js'
 
@@ -36,6 +37,7 @@ app.use((request, response, next) => {
   next()
 })
 app.use(sessionContext)
+app.use('/api/friends', friendsRouter)
 
 app.get('/api/health', (_request, response) => {
   response.json({

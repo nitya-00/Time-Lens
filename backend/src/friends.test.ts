@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict'
+import { after, test } from 'node:test'
+import request from 'supertest'
+import jwt from 'jsonwebtoken'
+import app from './app.js'
+import { prisma } from './lib/prisma.js'
+import { todayInTimeZone } from './lib/dates.js'
+
+const ids: string[] = []
+async function account(timeZone = 'UTC') {
+  const email = crypto.randomUUID() + '@timelens.local'
+  const { id } = await prisma.user.create({ data: { email, timeZone } })
+  ids.push(id)
+  const cookie = 'timelens_session=' + jwt.sign({ sub: id }, process.env.SESSION_SECRET!, { expiresIn: '5m' })
+  return { id, email, client: request.agent(app).set('Cookie', cookie) }
+}
+after(async () => {
+  await prisma.user.deleteMany({ where: { id: { in: ids } } })
+  await prisma.$disconnect()
+})
+
+const root = '/api/friends'
+test('anonymous requests cannot manage connections or read shared data', async () => {
+  const guest = request(app)
+  await guest.get(root).expect(401)
+  await guest.post(root).expect(401)
+  await guest.post(root + '/presence').expect(401)
+  await guest.get(root + '/fake/today?userId=victim').expect(401)
+  await guest.patch(root + '/fake').expect(401)
+  await guest.delete(root + '/fake').expect(401)
+  await guest.post(root + '/fake/accept').expect(401)
+})
+
+test('acceptance, scoped consent, owner-local day, status and revocation', async () => {
+  const zone = new Date().getUTCHours() >= 10 ? 'Pacific/Kiritimati' : 'Pacific/Pago_Pago'
+  const a = await account(zone)
+  const b = await account()
+  const c = await account()
+  const date = todayInTimeZone(zone)
+  for (const [userId, day, activity] of [
+    [a.id, date, 'Reading'], [a.id, new Date(+date - 86400000), 'Yesterday'],
+    [a.id, new Date(+date + 86400000), 'Tomorrow'], [c.id, date, 'Other account']
+  ] as const) {
+    await prisma.dailyLog.create({ data: { userId, date: day, hourlyBlocks: {
+      create: { activity, hourIndex: 7, plannedTask: 'Secret', missedPlanReason: 'Private' }
+    } } })
+  }
+  const enable = { field: 'day', enabled: true }
+  await a.client.post(root).send({ email: a.email }).expect(400)
+  await a.client.post(root).send({ email: b.email, senderId: c.id }).expect(202)
+  await b.client.post(root).send({ email: a.email }).expect(202)
+  const rows = (await b.client.get(root).expect(200)).body
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].state, 'received')
+  assert.deepEqual((await a.client.get(root)).body, [{ id: rows[0].id, state: 'sent', email: b.email }])
+  const path = root + '/' + rows[0].id
+  const today = path + '/today'
+  await a.client.post(path + '/accept').expect(404)
+  await c.client.post(path + '/accept').expect(404)
+  await a.client.patch(path).send(enable).expect(404)
+  await b.client.get(today).expect(404)
+  await b.client.post(path + '/accept').expect(204)
+  await b.client.get(today).expect(404)
+  await b.client.patch(path).send({ ...enable, userId: a.id }).expect(400)
+  await a.client.patch(path).send(enable).expect(204)
+  await a.client.get(today).expect(404)
+  await c.client.post(root).send({ email: a.email }).expect(202)
+  const other = root + '/' + (await c.client.get(root)).body[0].id
+  await a.client.post(other + '/accept').expect(204)
+  await c.client.get(other + '/today').expect(404)
+  await c.client.get(today + '?userId=' + b.id).expect(404)
+  await c.client.patch(path).send(enable).expect(404)
+  await c.client.delete(path).expect(404)
+  const shared = await b.client.get(today + '?date=2000-01-01&userId=' + c.id).expect(200)
+  assert.match(shared.headers['cache-control'], /no-store/)
+  assert.deepEqual(shared.body, { date: date.toISOString().slice(0, 10),
+    activities: [{ hourIndex: 7, activity: 'Reading', category: null }], hours: { Uncategorized: 1 } })
+  const view = async () => (await b.client.get(root)).body[0]
+  assert.equal((await view()).active, undefined)
+  await a.client.patch(path).send({ field: 'status', enabled: true }).expect(204)
+  await prisma.friendship.update({ where: { id: rows[0].id }, data: { senderSeen: new Date(Date.now() - 120000) } })
+  assert.equal((await view()).active, false)
+  await a.client.post(root + '/presence').expect(204)
+  assert.equal((await view()).active, true)
+  assert.equal((await c.client.get(root)).body[0].active, undefined)
+  await a.client.patch(path).send({ field: 'day', enabled: false }).expect(204)
+  await b.client.get(today).expect(404)
+  assert.equal((await view()).active, true)
+  await a.client.patch(path).send({ field: 'status', enabled: false }).expect(204)
+  await a.client.post(root + '/presence').expect(204)
+  assert.equal((await view()).active, undefined)
+  await b.client.patch(path).send(enable).expect(204)
+  await a.client.get(today).expect(200)
+  await b.client.delete(path).expect(204)
+  await a.client.get(today).expect(404)
+})
