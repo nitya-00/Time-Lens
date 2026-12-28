@@ -97,3 +97,5 @@ html,body,#root{width:100%;min-height:100%;overflow-x:hidden}body{overflow-y:aut
 .habit-card .habit-summary, .habit-card .experiment-periods {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+.manual-habit button { color: #1b1b1b; background: #fff; border-color: #aaa }
+:root[data-theme=dark] .manual-habit button { color: #fff; background: #242424; border-color: #777 }
