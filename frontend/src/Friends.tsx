@@ -1,3 +1,4 @@
+import { hourLabel, distractionLabel, type Distraction } from './lib/hourly'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiFetch } from './lib/api'
@@ -10,6 +11,7 @@ type Friend = {
   state: 'sent' | 'received' | 'accepted'
   sharedDates?: Dates
   viewDates?: Dates
+  shareDetails?: boolean
   shareDay?: boolean
   shareStatus?: boolean
   active?: boolean
@@ -18,7 +20,8 @@ type Friend = {
 type Day = {
   date: string
   hours: Record<string, number>
-  activities: { hourIndex: number, activity: string | null, category: string | null }[]
+  activities: { hourIndex: number, activity: string | null, category: string | null,
+    plannedTask?: string | null, distraction?: Distraction, customDistraction?: string | null }[]
 }
 
 function countDays({ from, to }: Dates) {
@@ -28,14 +31,15 @@ function countDays({ from, to }: Dates) {
 
 function Sharing({ friend, busy, save }: { friend: Friend, busy: boolean, save: (body: object) => void }) {
   const initial = friend.sharedDates ? 'fixed' : friend.shareDay ? 'today' : 'private'
+  const [details, setDetails] = useState(!!friend.shareDetails)
   const [mode, setMode] = useState(initial)
   const [from, setFrom] = useState(friend.sharedDates?.from ?? '')
   const [to, setTo] = useState(friend.sharedDates?.to ?? '')
   const valid = from && to && from <= to
-  const changed = mode !== initial || (mode === 'fixed' && (from !== friend.sharedDates?.from || to !== friend.sharedDates?.to))
+  const changed = mode !== initial || (mode !== 'private' && details !== !!friend.shareDetails) || (mode === 'fixed' && (from !== friend.sharedDates?.from || to !== friend.sharedDates?.to))
   return <form className="sharing-dates" onSubmit={event => {
     event.preventDefault()
-    save({ field: 'day', enabled: mode !== 'private', dates: mode === 'fixed' ? { from, to } : undefined })
+    save({ field: 'day', enabled: mode !== 'private', details: mode !== 'private' && details, dates: mode === 'fixed' ? { from, to } : undefined })
   }}>
     <label>Hourly activities, categories and daily totals
       <select value={mode} disabled={busy} onChange={e => setMode(e.target.value)}>
@@ -49,6 +53,8 @@ function Sharing({ friend, busy, save }: { friend: Friend, busy: boolean, save: 
       <label>Through<input type="date" required disabled={busy} min={from} value={to} onChange={e => setTo(e.target.value)} /></label>
       <span aria-live="polite">{valid ? countDays({ from, to }) : from && to ? 'End date must be on or after start.' : ''}</span>
     </>}
+    {mode !== 'private' && <label><input type="checkbox" checked={details} disabled={busy}
+      onChange={event => setDetails(event.target.checked)} /> Include planned tasks and distractions</label>}
     {changed && <button disabled={busy || (mode === 'fixed' && !valid)}>{mode === 'private' ? 'Stop sharing' : 'Save sharing'}</button>}
     {changed && <small>Currently shared — {friend.sharedDates ? friend.sharedDates.from + ' through ' + friend.sharedDates.to : friend.shareDay ? 'current day' : 'nothing'}</small>}
   </form>
@@ -176,7 +182,7 @@ export default function Friends() {
             {friend.active !== undefined && (friend.active ? ' · Active now' : ' · Away')}</div>
           <h2>{friend.name ?? friend.email}</h2>{friend.name && <div className="quiet">{friend.email}</div>}
           {accepted && <>
-            <Sharing key={JSON.stringify([friend.shareDay, friend.sharedDates])} friend={friend} busy={busy}
+            <Sharing key={JSON.stringify([friend.shareDay, friend.sharedDates, friend.shareDetails])} friend={friend} busy={busy}
               save={body => change(path, 'PATCH', body)} />
             <label><input name={`shareStatus-${friend.id}`} type="checkbox" disabled={busy} checked={friend.shareStatus}
               onChange={e => change(path, 'PATCH', { field: 'status', enabled: e.target.checked })} /> Share my active status</label>
@@ -195,9 +201,19 @@ export default function Friends() {
                 }} />
             </label>}
             {friend.canView && selected === friend.id && day && <div>
-              <h3>{day.date} · {day.activities.length} hours logged</h3>
+              <h3>{day.date} · {Object.values(day.hours).reduce((sum, hours) => sum + hours, 0)} hours logged</h3>
               <p>{Object.entries(day.hours).map(([name, hours]) => name + ' ' + hours + 'h').join(' · ')}</p>
-              {day.activities.map(item => <p key={item.hourIndex}><strong>{String(item.hourIndex).padStart(2, '0')}:00</strong> {[item.category, item.activity].filter(Boolean).join(' · ')}</p>)}
+              {day.activities.map(item => <article className="shared-hour" key={item.hourIndex}>
+                <strong>{hourLabel(item.hourIndex)}</strong>
+                <dl>
+                  <dt>Category</dt><dd>{item.category || '—'}</dd>
+                  <dt>Activity</dt><dd>{item.activity || '—'}</dd>
+                  {item.distraction !== undefined && <>
+                    <dt>Planned task</dt><dd>{item.plannedTask || '—'}</dd>
+                    <dt>Distraction</dt><dd>{distractionLabel(item) || 'None'}</dd>
+                  </>}
+                </dl>
+              </article>)}
             </div>}
           </>}
           {friend.state === 'received' && <button disabled={busy} onClick={() => change(path + '/accept', 'POST')}>Accept</button>}

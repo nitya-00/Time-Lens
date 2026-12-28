@@ -1,3 +1,4 @@
+import { hourLabel, distractionLabel, type Distraction } from './lib/hourly'
 import { ChangeEvent, lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { apiFetch, localDateInput } from './lib/api'
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
@@ -14,7 +15,6 @@ const Auth = lazy(() => import('./Auth'))
 const Account = lazy(() => import('./Account'))
 
 type Category = { id: string; name: string }
-type Distraction = 'NONE' | 'PHONE' | 'YOUTUBE' | 'FRIENDS' | 'UNEXPECTED_WORK' | 'TIRED' | 'PROCRASTINATION' | 'OTHER'
 type HourlyBlock = {
   hourIndex: number
   category: { name: string } | null
@@ -37,21 +37,10 @@ const navigationItems = [
   { to: '/friends', label: 'Friends', icon: '♧' },
   { to: '/experiments', label: 'Experiments', icon: '⌁' },
 ]
-const legacyDistractionLabels: Record<Exclude<Distraction, 'NONE' | 'OTHER'>, string> = { PHONE: 'Phone', YOUTUBE: 'YouTube', FRIENDS: 'Friends', UNEXPECTED_WORK: 'Unexpected work', TIRED: 'Tired', PROCRASTINATION: 'Procrastination' }
-
 function addDays(date: string, days: number) {
   const next = new Date(`${date}T12:00:00`)
   next.setDate(next.getDate() + days)
   return localDateInput(next)
-}
-
-function hourLabel(hour: number) {
-  const format = (value: number) => {
-    const suffix = value >= 12 && value < 24 ? 'PM' : 'AM'
-    const normalized = value % 12 || 12
-    return `${normalized} ${suffix}`
-  }
-  return `${format(hour)} – ${format((hour + 1) % 24)}`
 }
 
 function ProfilePhoto() {
@@ -212,11 +201,6 @@ function DailyLogPage() {
       </section>
     </main>
   )
-}
-
-function distractionLabel(block: HourlyBlock) {
-  if (block.distraction === 'NONE') return ''
-  return block.customDistraction ?? (block.distraction === 'OTHER' ? 'Other' : legacyDistractionLabels[block.distraction])
 }
 
 export default function App() {

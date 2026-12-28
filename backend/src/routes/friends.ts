@@ -45,6 +45,7 @@ router.get('/', async (_req, res) => {
       ...base, state: 'accepted',
       sharedDates: sent ? range(row.senderFrom, row.senderTo) : range(row.recipientFrom, row.recipientTo),
       viewDates: sent ? range(row.recipientFrom, row.recipientTo) : range(row.senderFrom, row.senderTo),
+      shareDetails: sent ? row.senderDetails : row.recipientDetails,
       shareDay: sent ? row.senderDay : row.recipientDay,
       shareStatus: sent ? row.senderStatus : row.recipientStatus,
       canView: sent ? row.recipientDay : row.senderDay,
@@ -81,6 +82,7 @@ const calendarKey = z.iso.date().refine(value => !value.startsWith('0000'))
 const setting = z.discriminatedUnion('field', [
   z.strictObject({ field: z.literal('status'), enabled: z.boolean() }),
   z.strictObject({ field: z.literal('day'), enabled: z.boolean(),
+    details: z.boolean().optional(),
     dates: z.strictObject({ from: calendarKey, to: calendarKey }).optional()
   }).refine(({ enabled, dates }) => !dates || (enabled && dates.from <= dates.to))
 ])
@@ -91,14 +93,15 @@ router.patch('/:id', async (req, res) => {
   const me = requireUserId()
   const where = { id: req.params.id, accepted: true }
   const dates = field === 'day' && parsed.data.dates
+  const details = field === 'day' && enabled && !!parsed.data.details
   const from = dates ? new Date(dates.from) : null
   const to = dates ? new Date(dates.to) : null
   const seen = enabled ? new Date() : null
   const [sent, received] = await prisma.$transaction([
     links.updateMany({ where: { ...where, senderId: me },
-      data: field === 'day' ? { senderDay: enabled, senderFrom: from, senderTo: to } : { senderStatus: enabled, senderSeen: seen } }),
+      data: field === 'day' ? { senderDay: enabled, senderDetails: details, senderFrom: from, senderTo: to } : { senderStatus: enabled, senderSeen: seen } }),
     links.updateMany({ where: { ...where, recipientId: me },
-      data: field === 'day' ? { recipientDay: enabled, recipientFrom: from, recipientTo: to } : { recipientStatus: enabled, recipientSeen: seen } })
+      data: field === 'day' ? { recipientDay: enabled, recipientDetails: details, recipientFrom: from, recipientTo: to } : { recipientStatus: enabled, recipientSeen: seen } })
   ])
   if (!sent.count && !received.count) return res.status(404).json(unavailable)
   res.sendStatus(204)
@@ -121,27 +124,32 @@ router.get(['/:id/today', '/:id/days/:date'], async (req, res) => {
     const today = key(todayInTimeZone(owner.timeZone))
     const day = requested ?? today
     if (dates ? day < dates.from || day > dates.to : day !== today) return
-    return { userId: owner.id, date: new Date(day) }
+    return { userId: owner.id, date: new Date(day), details: sent ? link.recipientDetails : link.senderDetails }
   }
   const log = await authorizedDay()
   if (!log) return res.status(404).json(unavailable)
-  const { userId, date } = log
+  const { userId, date, details } = log
   const blocks = await prisma.hourlyBlock.findMany({
-    where: { dailyLog: log },
-    select: { hourIndex: true, activity: true, category: { select: { name: true, userId: true } } },
+    where: { dailyLog: { userId, date } },
+    select: { hourIndex: true, activity: true, plannedTask: details, distraction: details, customDistraction: details,
+      category: { select: { name: true, userId: true } } },
     orderBy: { hourIndex: 'asc' }
   })
   const totals = new Map<string, number>()
-  const activities = blocks.flatMap(({ hourIndex, activity, category }) => {
+  const activities = blocks.flatMap(({ hourIndex, activity, category, plannedTask, distraction, customDistraction }) => {
     const name = category && (category.userId === null || category.userId === userId) ? category.name : null
-    if (!name && !activity) return []
-    const key = name ?? 'Uncategorized'
-    totals.set(key, (totals.get(key) ?? 0) + 1)
-    return [{ hourIndex, activity, category: name }]
+    if (!name && !activity && !(details && (plannedTask || distraction !== 'NONE'))) return []
+    if (name || activity) {
+      const key = name ?? 'Uncategorized'
+      totals.set(key, (totals.get(key) ?? 0) + 1)
+    }
+    return [{ hourIndex, activity, category: name, ...(details ? {
+      plannedTask, distraction, customDistraction: distraction === 'OTHER' ? customDistraction : null
+    } : {}) }]
   })
   // Recheck consent and the owner's calendar day after reading the log.
   const current = await authorizedDay()
-  if (!current || current.userId !== userId || +current.date !== +date) return res.status(404).json(unavailable)
+  if (!current || current.userId !== userId || current.details !== details || +current.date !== +date) return res.status(404).json(unavailable)
   res.json({ date: date.toISOString().slice(0, 10), activities, hours: Object.fromEntries(totals) })
 })
 

@@ -122,3 +122,30 @@ test('fixed sharing includes both endpoints, isolates directions and revokes old
   await b.client.patch(path).send({ field: 'day', enabled: false }).expect(204)
   await a.client.get(day + dates.to).expect(404)
 })
+
+test('hourly details require per-friend consent and do not inflate logged hours', async () => {
+  const a = await account()
+  const b = await account()
+  await a.client.post(root).send({ email: b.email }).expect(202)
+  const path = root + '/' + (await b.client.get(root)).body[0].id
+  await b.client.post(path + '/accept').expect(204)
+  const date = '2026-12-01'
+  const category = await prisma.category.create({ data: { userId: a.id, name: 'Study', group: 'STUDY' } })
+  const full = { hourIndex: 0, activity: 'Planning for Productathon', plannedTask: 'Study',
+    distraction: 'OTHER' as const, customDistraction: 'Distraction 1' }
+  await prisma.dailyLog.create({ data: { date: new Date(date), userId: a.id, hourlyBlocks: { create: [
+    { ...full, categoryId: category.id, missedPlanReason: 'Private' },
+    { hourIndex: 1, plannedTask: 'Read' }, { hourIndex: 2, distraction: 'PHONE' }, { hourIndex: 3 }
+  ] } } })
+  const share = { field: 'day', enabled: true, dates: { from: date, to: date } }
+  const read = async () => (await b.client.get(path + '/days/' + date).expect(200)).body
+  await a.client.patch(path).send({ ...share, details: true }).expect(204)
+  const result = await read()
+  assert.deepEqual(result.hours, { Study: 1 })
+  assert.equal(result.activities.length, 3)
+  assert.deepEqual(result.activities[0], { ...full, category: 'Study' })
+  assert.equal(result.activities[1].plannedTask, 'Read')
+  assert.equal(result.activities[2].distraction, 'PHONE')
+  await a.client.patch(path).send({ ...share, details: false }).expect(204)
+  assert.deepEqual((await read()).activities, [{ hourIndex: 0, category: 'Study', activity: full.activity }])
+})

@@ -41,6 +41,7 @@ app.use(sessionContext)
 app.get('/api/health', (_request, response) => {
   response.json({
     status: 'ok',
+    friendHourlyDetails: true,
     frontendOrigin: process.env.FRONTEND_ORIGIN
   })
 })
