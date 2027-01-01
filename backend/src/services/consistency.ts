@@ -6,11 +6,11 @@ export const groups = {
   Knowledge: { book: 'Read a book', podcast: 'Listen to a podcast', learn: 'Learn something new' },
   Health: {
     workout: 'Workout / weight training', walk: 'Walk or stretch', protein: 'Eat sufficient protein',
-    sugar: 'Minimize added sugar', sleep: 'Sleep on time',
+    sugar: 'Minimize added sugar', sleep: 'Sleep on time', meditation: 'Meditation',
   },
   Discipline: {
     social: 'No social media', phone: 'Phone-free time', journal: 'Journal',
-    outdoors: 'Spend time outdoors', reflect: 'Personal reflection',
+    outdoors: 'Spend time outdoors', reflect: 'Personal reflection', cleaning: 'Cleaning', houseChores: 'House chores',
   },
 }
 export const prefix = 'consistency2027.'
