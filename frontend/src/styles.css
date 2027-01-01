@@ -152,3 +152,10 @@ html,body,#root{width:100%;min-height:100%;overflow-x:hidden}body{overflow-y:aut
 .consistency .daily-count-total{display:flex;align-items:baseline;gap:.55rem;margin-top:1.2rem}
 .consistency .daily-count-total strong{font-size:2.5rem}
 @media(max-width:680px){.consistency .activity-analytics{grid-template-columns:1fr}}
+.consistency .daily-count-cards{display:flex;gap:.65rem;margin-top:.8rem}
+.consistency .daily-count-cards p{display:grid;gap:.15rem;min-width:7.5rem;margin:0;padding:.65rem .8rem;border:1px solid #8883;border-radius:.55rem}
+.consistency .daily-count-cards strong{font-size:1.35rem}
+.consistency .daily-count-cards span{font-size:.7rem;opacity:.75}
+.consistency .daily-trend{margin-top:1.25rem}
+.consistency .daily-trend h3{margin:.2rem 0;font-size:1rem}
+.consistency .daily-trend-chart{min-width:30rem;overflow-x:auto}
