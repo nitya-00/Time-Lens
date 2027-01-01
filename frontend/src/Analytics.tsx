@@ -19,25 +19,31 @@ function PieCard({title,data}:{title:string;data:Array<{name:string;hours:number
 
 export default function Analytics() {
   const [days, setDays] = useState(7)
+  const [custom, setCustom] = useState(false)
+  const [start, setStart] = useState(() => { const value = new Date(); value.setDate(value.getDate() - 6); return localDateInput(value) })
+  const [end, setEnd] = useState(localDateInput())
   const [data, setData] = useState<AnalyticsData | null>(null)
   const [error, setError] = useState(false)
   const [guest, setGuest] = useState(false)
 
   useEffect(() => {
     setData(null); setError(false)
-    apiFetch(`/api/analytics/${days}?date=${localDateInput()}`).then(async (response) => {
+    const query = custom ? `date=${end}&start=${start}` : `date=${localDateInput()}`
+    if (custom && (!start || !end || start > end)) { setError(true); return }
+    apiFetch(`/api/analytics/${days}?${query}`).then(async (response) => {
         if (response.status === 401) { setGuest(true); return }
         if (!response.ok) throw new Error('Analytics request failed')
       setData(await response.json() as AnalyticsData)
     }).catch(() => setError(true))
-  }, [days])
+  }, [days, custom, start, end])
 
   if (guest) return <GuestPreview eyebrow="YOUR PATTERNS" title="Find your best focus window." description="Once you log a few days, your analytics reveal the hours and activities that help you make progress." points={['Compare focus time across days', 'See the rhythm behind productive weeks', 'Turn gentle patterns into better plans']} cta="Discover my patterns" />
   if (error) return <main className="dashboard-shell"><p className="notice">Unable to load analytics. Please refresh and try again.</p></main>
   if (!data) return <main className="dashboard-shell"><p className="quiet">Calculating your patterns…</p></main>
   return <main className="dashboard-shell">
     <header className="masthead"><div><p className="eyebrow">PATTERNS OVER TIME</p><h1>Analytics</h1></div><p className="quiet">Only recorded hours are included. Comparisons use the immediately preceding matching period.</p></header><Consistency view="Analytics" />
-    <div className="period-tabs" role="tablist" aria-label="Analytics period">{[{days:7,label:'7 days'},{days:15,label:'15 days'},{days:30,label:'30 days'},{days:50,label:'50 days'},{days:90,label:'3 months'},{days:180,label:'6 months'}].map((period) => <button key={period.days} role="tab" aria-selected={days === period.days} onClick={() => setDays(period.days)}>{period.label}</button>)}</div>
+    <div className="period-tabs" role="tablist" aria-label="Analytics period">{[{days:7,label:'7 days'},{days:15,label:'15 days'},{days:30,label:'30 days'},{days:50,label:'50 days'},{days:90,label:'3 months'},{days:180,label:'6 months'}].map((period) => <button key={period.days} role="tab" aria-selected={!custom && days === period.days} onClick={() => { setCustom(false); setDays(period.days) }}>{period.label}</button>)}<button role="tab" aria-selected={custom} onClick={() => setCustom(true)}>Custom</button></div>
+    {custom && <div className="period-tabs" aria-label="Custom analytics dates"><label>From <input type="date" value={start} max={end || undefined} onChange={event => setStart(event.target.value)} /></label><label>To <input type="date" value={end} min={start || undefined} max={localDateInput()} onChange={event => setEnd(event.target.value)} /></label></div>}
     <p className="analytics-note">{data.loggedHours} of {data.totalSlots} possible hourly blocks have a category.</p>
     <section className="analytics-table panel"><p className="eyebrow">TIME SPENT</p><h2>Where your time went</h2><div className="category-period-table" role="table" aria-label="Time spent by category"><div className="category-period-row category-period-head" role="row"><span>Category</span><span>This period</span><span>Of period</span><span>Previous</span><span>Change</span></div>{data.categories.map((item) => <div className="category-period-row" role="row" key={item.name}><strong>{item.name}</strong><span>{item.hours}h</span><span>{item.percentage}%</span><span>{item.previousHours}h</span><small>{item.changePercentage === null ? 'No comparison yet' : `${item.changePercentage > 0 ? '+' : ''}${item.changePercentage}%`}</small></div>)}</div></section>
     <section className="dashboard-columns analytics-gap"><PieCard title="PLANNED VS ACTUAL" data={[{name:'Done as planned',hours:data.planned.completed},{name:'Changed course',hours:data.planned.diverted}].filter(item=>item.hours>0)}/><article className="panel"><p className="eyebrow">DISTRACTIONS</p><h2>Recorded interruptions</h2><p className="phone-callout"><strong>{data.phoneDistractions}</strong> phone interruptions</p>{data.distractions.length ? <ul className="metric-list">{data.distractions.map((item) => <li key={item.name}><span>{item.name}</span><strong>{item.count}</strong></li>)}</ul> : <p className="quiet">No distractions were recorded for this period.</p>}</article></section>

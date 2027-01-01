@@ -69,11 +69,16 @@ router.put('/consistency', async (req, res, next) => {
 router.get('/analytics/:days', async (request, response, next) => {
   try {
     const days = Number(request.params.days)
-    if (![7, 15, 30, 50, 90, 180].includes(days)) return response.status(400).json({ message: 'Choose 7, 15, 30, 50, 90, or 180 days.' })
+    if (!Number.isInteger(days) || days < 1 || days > 3660) return response.status(400).json({ message: 'Choose a period between 1 and 3660 days.' })
     const rawDate = typeof request.query.date === 'string' ? request.query.date : undefined
+    const rawStart = typeof request.query.start === 'string' ? request.query.start : undefined
     const date = rawDate ? new Date(`${rawDate}T00:00:00.000Z`) : todayInTimeZone((await getLocalProfile()).timeZone)
-    if (Number.isNaN(date.getTime())) return response.status(400).json({ message: 'Please use a valid date.' })
-    response.json(await getPeriodAnalytics(days, date))
+    const start = rawStart ? new Date(`${rawStart}T00:00:00.000Z`) : undefined
+    if (Number.isNaN(date.getTime()) || (start && Number.isNaN(start.getTime()))) return response.status(400).json({ message: 'Please use valid dates.' })
+    if (start && start > date) return response.status(400).json({ message: 'Start date must be on or before end date.' })
+    const periodDays = start ? Math.round((date.getTime() - start.getTime()) / 86_400_000) + 1 : days
+    if (periodDays > 3660) return response.status(400).json({ message: 'Custom range cannot exceed 10 years.' })
+    response.json(await getPeriodAnalytics(periodDays, date, start))
   } catch (error) {
     next(error)
   }
