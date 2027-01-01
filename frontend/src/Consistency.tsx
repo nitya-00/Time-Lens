@@ -16,7 +16,7 @@ async function request(options?: RequestInit): Promise<Score> {
   return response.json()
 }
 
-export default function Consistency({view}: {view: 'Checkins'|'Analytics'|'Goals'|'Experiments'|'Challenge'}) {
+export default function Consistency({view, onDateChange}: {view: 'Checkins'|'Analytics'|'Goals'|'Experiments'|'Challenge', onDateChange?: (date: string) => void}) {
   const [score, setScore] = useState<Score>()
   const [selected, select] = useState('')
   const [busy, setBusy] = useState(false)
@@ -53,7 +53,7 @@ export default function Consistency({view}: {view: 'Checkins'|'Analytics'|'Goals
 
   return <section className="panel consistency">
     <div className="year-row"><div><p className="eyebrow">2027 CONSISTENCY CHALLENGE</p><h2>{experiments ? 'Daily experiments' : checklist ? 'Complete any three habits' : '365-Day Consistency Score'}</h2></div>
-      {checklist && day ? <div className="date-bar"><input type="date" aria-label="Challenge date" min="2027-01-01" max={elapsed.at(-1)?.date} value={day.date} disabled={busy} onChange={e => select(e.target.value)} /></div> : <Link to="/checkins">Log habits →</Link>}
+      {checklist && day ? <div className="date-bar"><input type="date" aria-label="Challenge date" min="2027-01-01" max={elapsed.at(-1)?.date} value={day.date} disabled={busy} onChange={e => { select(e.target.value); onDateChange?.(e.target.value) }} /></div> : <Link to="/checkins">Log habits →</Link>}
     </div>
     {checklist ? day ? <><p aria-live="polite">{day.done.length} of {habitTotal} complete · {day.done.length < 3 ? (3-day.done.length) + ' more to reach your target' : tiers[level(day.done.length)]}{busy && ' · Saving…'}</p>{error && <p role="alert">{error}</p>}<div className="year-grid">{Object.entries(experiments ? {'Counts toward your daily three': {social: habits.social, sugar: habits.sugar, phone: habits.phone}} : groups).map(([group, items]) => <div key={group}><p className="eyebrow">{group}</p>{Object.entries(items).map(([key,label]) => <label key={key}><input type="checkbox" checked={day.done.includes(key)} disabled={busy} onChange={e => toggle(day.date, key, e.target.checked)} />{label}{experiments && <small>{counts.find(c => c.key === key)?.count} days</small>}</label>)}</div>)}</div></> : <p>Starts January 1, 2027.</p> : <>
       <div className="year-row"><div><strong>{achieved} / 365</strong> days achieved</div><div>Current streak <b>{current}</b></div><div>Longest streak <b>{longest}</b></div></div>
