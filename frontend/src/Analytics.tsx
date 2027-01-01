@@ -1,3 +1,4 @@
+import Consistency from './Consistency'
 import { useEffect, useState } from 'react'
 import { apiFetch, localDateInput } from './lib/api'
 import { GuestPreview } from './GuestPreview'
@@ -35,7 +36,7 @@ export default function Analytics() {
   if (error) return <main className="dashboard-shell"><p className="notice">Unable to load analytics. Please refresh and try again.</p></main>
   if (!data) return <main className="dashboard-shell"><p className="quiet">Calculating your patterns…</p></main>
   return <main className="dashboard-shell">
-    <header className="masthead"><div><p className="eyebrow">PATTERNS OVER TIME</p><h1>Analytics</h1></div><p className="quiet">Only recorded hours are included. Comparisons use the immediately preceding matching period.</p></header>
+    <header className="masthead"><div><p className="eyebrow">PATTERNS OVER TIME</p><h1>Analytics</h1></div><p className="quiet">Only recorded hours are included. Comparisons use the immediately preceding matching period.</p></header><Consistency view="Analytics" />
     <div className="period-tabs" role="tablist" aria-label="Analytics period">{[7, 15, 30].map((period) => <button key={period} role="tab" aria-selected={days === period} onClick={() => setDays(period)}>{period} days</button>)}</div>
     <p className="analytics-note">{data.loggedHours} of {data.totalSlots} possible hourly blocks have a category.</p>
     <section className="analytics-table panel"><p className="eyebrow">TIME SPENT</p><h2>Where your time went</h2><div className="category-period-table" role="table" aria-label="Time spent by category"><div className="category-period-row category-period-head" role="row"><span>Category</span><span>This period</span><span>Of period</span><span>Previous</span><span>Change</span></div>{data.categories.map((item) => <div className="category-period-row" role="row" key={item.name}><strong>{item.name}</strong><span>{item.hours}h</span><span>{item.percentage}%</span><span>{item.previousHours}h</span><small>{item.changePercentage === null ? 'No comparison yet' : `${item.changePercentage > 0 ? '+' : ''}${item.changePercentage}%`}</small></div>)}</div></section>

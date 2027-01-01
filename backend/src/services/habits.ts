@@ -50,7 +50,7 @@ export async function getHabitAnalytics(days = 30, endDate?: Date) {
   const rule: ProductiveRule = { enabled: profile.productiveDayEnabled, study: profile.productiveStudyHours, work: profile.productiveWorkHours, fun: profile.productiveFunHours, health: profile.productiveHealthHours }
   const logs = await prisma.dailyLog.findMany({ where: { userId: profile.id, date: { gte: shift(start, -1), lte: end } }, include: { hourlyBlocks: { include: { category: true }, orderBy: { hourIndex: 'asc' } } }, orderBy: { date: 'asc' } }) as LogWithBlocks[]
   const automatic = logs.filter(log => log.date >= start).map(log => evaluateDay(log, logs[logs.indexOf(log) - 1], rule))
-  const overrides = await prisma.habitOverride.findMany({ where: { userId: profile.id, date: { gte: start, lte: end } } })
+  const overrides = await prisma.habitOverride.findMany({ where: { habit: { in: ['phoneBeforeSleep', 'phoneAfterWaking', 'productiveDay'] }, userId: profile.id, date: { gte: start, lte: end } } })
   const results = automatic.map(item => overrides.filter(override => override.date.toISOString().slice(0, 10) === item.date).reduce((next, override) => ({ ...next, [override.habit]: override.completed }), item)) as DayResult[]
   const keys: Array<keyof Omit<DayResult, 'date'>> = ['phoneBeforeSleep', 'phoneAfterWaking', 'productiveDay']
   const streak = (key: typeof keys[number]) => { let total = 0; for (const result of [...results].reverse()) { if (result[key] === null) continue; if (result[key] !== true) break; total++ } return total }

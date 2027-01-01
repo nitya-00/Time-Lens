@@ -109,3 +109,21 @@ html,body,#root{width:100%;min-height:100%;overflow-x:hidden}body{overflow-y:aut
 .friends .shared-hour dl { display:grid;grid-template-columns:auto minmax(0,1fr);gap:.35rem 1rem;margin:.5rem 0 0 }
 .friends .shared-hour dt { opacity:.78 }
 .friends .shared-hour dd { margin:0;white-space:pre-wrap }
+
+.consistency { margin-bottom:1.25rem; font-size:.9rem; min-width:0 }
+.consistency a { color:inherit; text-underline-offset:.2rem }
+.consistency strong { font-size:1.6rem; letter-spacing:-.04em }
+.consistency summary { cursor:pointer; margin-top:1rem }
+.year-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.8rem; margin:.8rem 0 }
+.year-row h2 { margin:0 }
+.year-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap:1rem; margin-top:1rem }
+.year-grid label { display:flex; align-items:center; gap:.5rem; cursor:pointer; padding:.45rem 0 }
+.year-grid input { width:1rem; height:1rem; accent-color:#208963; flex-shrink:0 }
+.year-grid small { display:block; opacity:.76; margin-left:auto }
+.year-scroll { overflow:auto }
+.year-month { display:grid; grid-template-columns:2rem repeat(31,minmax(1.35rem,1fr)); gap:3px; margin-bottom:3px; align-items:center; font-size:.76rem }
+.consistency i { display:inline-grid; place-items:center; border-radius:.25rem; height:1.5rem; min-width:1rem; font:normal .69rem monospace; box-shadow:inset 0 0 0 1px #8885 }
+.consistency i[data-tier="0"] { background:#8885 }
+.consistency i[data-tier="1"] { background:#b1ebd3; color:#10271e }
+.consistency i[data-tier="2"] { background:#4abf91; color:#071c13 }
+.consistency i[data-tier="3"] { background:#076749; color:white }

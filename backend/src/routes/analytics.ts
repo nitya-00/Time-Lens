@@ -1,3 +1,4 @@
+import { keys, prefix, summarize } from '../services/consistency.js'
 import { Router } from 'express'
 import { getDashboard } from '../services/dashboard.js'
 import { getPeriodAnalytics } from '../services/analytics.js'
@@ -25,6 +26,44 @@ router.get('/analytics/habits', async (_request, response, next) => {
 })
 router.put('/analytics/habits/override', async (request, response, next) => {
   try { const parsed = z.object({ habit: z.enum(['phoneBeforeSleep', 'phoneAfterWaking', 'productiveDay']), date: z.string().date(), completed: z.boolean() }).parse(request.body); const profile = await getLocalProfile(); const date = new Date(`${parsed.date}T00:00:00.000Z`); await prisma.habitOverride.upsert({ where: { userId_date_habit: { userId: profile.id, date, habit: parsed.habit } }, update: { completed: parsed.completed }, create: { userId: profile.id, date, habit: parsed.habit, completed: parsed.completed } }); response.status(204).send() } catch (error) { next(error) }
+})
+
+async function consistency(userId: string, today: Date) {
+  const rows = await prisma.habitOverride.findMany({
+    where: { userId, completed: true, habit: { startsWith: prefix },
+      date: { gte: new Date('2027-01-01'), lte: today } },
+    select: { date: true, habit: true },
+  })
+  return summarize(today.toISOString().slice(0, 10), rows)
+}
+
+router.get('/consistency', async (_req, res, next) => {
+  try {
+    const user = await getLocalProfile()
+    res.json(await consistency(user.id, todayInTimeZone(user.timeZone)))
+  } catch (error) { next(error) }
+})
+
+const completion = z.object({
+  date: z.string().date().startsWith('2027-'),
+  habit: z.string().refine(key => keys.includes(key)),
+  completed: z.boolean(),
+})
+
+router.put('/consistency', async (req, res, next) => {
+  try {
+    const input = completion.safeParse(req.body)
+    const user = await getLocalProfile()
+    const today = todayInTimeZone(user.timeZone)
+    if (!input.success || new Date(input.data.date) > today)
+      return res.status(400).json({message: 'Choose a valid habit and a non-future date in 2027.'})
+    const key = { userId: user.id, date: new Date(input.data.date), habit: prefix + input.data.habit }
+    const completed = input.data.completed
+    await prisma.habitOverride.upsert({
+      where: { userId_date_habit: key }, update: { completed }, create: { ...key, completed },
+    })
+    res.json(await consistency(user.id, today))
+  } catch (error) { next(error) }
 })
 
 router.get('/analytics/:days', async (request, response, next) => {
