@@ -17,7 +17,7 @@ async function request(options?: RequestInit): Promise<Score> {
   return response.json()
 }
 
-export default function Consistency({view}: {view: 'Checkins'|'Analytics'|'Goals'|'Experiments'}) {
+export default function Consistency({view}: {view: 'Checkins'|'Analytics'|'Goals'|'Experiments'|'Challenge'}) {
   const [score, setScore] = useState<Score>()
   const [selected, select] = useState('')
   const [busy, setBusy] = useState(false)
@@ -80,7 +80,7 @@ export default function Consistency({view}: {view: 'Checkins'|'Analytics'|'Goals
         <div>Current streak <b>{current}</b></div><div>Longest streak <b>{longest}</b></div>
       </div>
       <div className="progress-track"><span style={{width: achieved/365*100+'%'}} /></div>
-      {view === 'Goals' ? <p className="quiet">Complete any three habits in Check-ins to earn a day. <Link to="/analytics">View consistency details →</Link></p> :
+      {view === 'Goals' || view === 'Analytics' ? <p className="quiet">Complete any three habits in Check-ins to earn a day. <Link to="/analytics">View consistency details →</Link></p> :
       <details>
         <summary>Monthly heatmap and habit percentages</summary>
         <div className="year-row">{['0–2 below target','3 achieved','4–6 great','7+ extra productive'].map((text,i) =>
