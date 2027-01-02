@@ -20,9 +20,9 @@ export async function reconcileLegacyCategoryLinks(userId: string) {
   }
 }
 
-export async function getUserCategories(userId: string) {
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { categoriesInitialized: true } })
-  if (!user.categoriesInitialized) {
+export async function getUserCategories(userId: string, initialized?: boolean) {
+  const categoriesAreInitialized = initialized ?? (await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { categoriesInitialized: true } })).categoriesInitialized
+  if (!categoriesAreInitialized) {
     await prisma.$transaction([
       ...defaultCategories.map((category) => prisma.category.upsert({
         where: { userId_name: { userId, name: category.name } },

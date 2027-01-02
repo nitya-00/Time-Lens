@@ -46,7 +46,7 @@ function toDailyLogResponse(log: Awaited<ReturnType<typeof getOrCreateDailyLog>>
 router.get('/categories', async (_request, response, next) => {
   try {
     const profile = await getLocalProfile()
-    const categories = await getUserCategories(profile.id)
+    const categories = await getUserCategories(profile.id, profile.categoriesInitialized)
     response.json({ categories: categories.map((category) => ({ name: category.name, id: category.id })) })
   } catch (error) {
     next(error)
@@ -56,7 +56,7 @@ router.get('/categories', async (_request, response, next) => {
 router.get('/daily-log/today', async (_request, response, next) => {
   try {
     const profile = await getLocalProfile()
-    const [log, categories] = await Promise.all([getOrCreateDailyLog(profile.id, todayInTimeZone(profile.timeZone)), getUserCategories(profile.id)])
+    const [log, categories] = await Promise.all([getOrCreateDailyLog(profile.id, todayInTimeZone(profile.timeZone)), getUserCategories(profile.id, profile.categoriesInitialized)])
     response.json(toDailyLogResponse(log, profile, categories))
   } catch (error) {
     next(error)
@@ -69,7 +69,7 @@ router.get('/daily-log/:date', async (request, response, next) => {
     if (!date) return response.status(400).json({ message: 'Please use a date in YYYY-MM-DD format.' })
 
     const profile = await getLocalProfile()
-    const [log, categories] = await Promise.all([getOrCreateDailyLog(profile.id, date), getUserCategories(profile.id)])
+    const [log, categories] = await Promise.all([getOrCreateDailyLog(profile.id, date), getUserCategories(profile.id, profile.categoriesInitialized)])
     response.json(toDailyLogResponse(log, profile, categories))
   } catch (error) {
     next(error)

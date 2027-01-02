@@ -9,6 +9,7 @@ type DashboardData = {
   studyBreakdown: Array<{ name: string; hours: number }>
   weekly: Array<{ name: string; hours: number; changePercentage: number | null }>
   insight: string
+  insightLevel: string
   recommendation: string
   celebration: string | null
   daily: { planned: number; complete: number; distractionHours: number; loggedHours: number }
@@ -39,7 +40,6 @@ export default function Dashboard() {
   const [data, setData] = useState<DashboardData | null>(null)
   const [error, setError] = useState(false)
   const [guest, setGuest] = useState(false)
-  const [engine, setEngine] = useState<{level:string;insight:string;recommendation:string}|null>(null)
   const [date, setDate] = useState(localDateInput())
   const [hiddenCards, setHiddenCards] = useState<string[]>(() => {
     try { return JSON.parse(localStorage.getItem(dashboardCardPreferenceKey) ?? '[]') as string[] } catch { return [] }
@@ -57,7 +57,6 @@ export default function Dashboard() {
       .catch(() => setError(true))
   }, [date])
   useEffect(() => { localStorage.setItem(dashboardCardPreferenceKey, JSON.stringify(hiddenCards)) }, [hiddenCards])
-  useEffect(()=>{apiFetch('/api/insights').then(async r=>setEngine(await r.json() as {level:string;insight:string;recommendation:string})).catch(()=>undefined)},[])
 
   if (guest) return <GuestPreview eyebrow="YOUR TIME, CLEARER" title="A calmer way to see your day." description="Turn the moments you log into a focused view of what is working for you." points={['See where your focused hours go', 'Spot small wins and useful patterns', 'Build a day that matches your priorities']} cta="See my time clearly" />
   if (error) return <main className="dashboard-shell"><p className="notice">Unable to load your dashboard. Please refresh and try again.</p></main>
@@ -77,6 +76,6 @@ export default function Dashboard() {
       <article className="panel"><p className="eyebrow">100 DAYS</p><h2>{data.challenge.completedDays} / {data.challenge.targetDays}</h2><div className="progress-track"><span style={{ width: `${data.challenge.percentage}%` }} /></div><p className="quiet">{data.challenge.percentage}% complete · {data.challenge.completedDays} recorded new experiences</p></article>
     </section>
     <section className="weekly-panel panel"><div><p className="eyebrow">THIS WEEK SO FAR</p><p className="weekly-caption">Compared with the same number of days last week</p></div><ul className="weekly-list">{data.weekly.map((item) => <li key={item.name}><span><b>{item.name}</b><strong>{item.hours}h</strong></span><small>{item.changePercentage === null ? 'No comparison yet' : `${item.changePercentage > 0 ? '+' : ''}${item.changePercentage}%`}</small></li>)}</ul></section>
-    <section className="insight-grid"><article className="insight"><p className="eyebrow">{engine?.level ?? 'ONE INSIGHT'}</p><p>{engine?.insight ?? data.insight}</p></article><article className="recommendation"><p className="eyebrow">{data.celebration ? 'DAILY BREAKTHROUGH' : 'NEXT SMALL EXPERIMENT'}</p><p>{data.celebration ?? engine?.recommendation ?? data.recommendation}</p></article></section>
+    <section className="insight-grid"><article className="insight"><p className="eyebrow">{data.insightLevel}</p><p>{data.insight}</p></article><article className="recommendation"><p className="eyebrow">{data.celebration ? 'DAILY BREAKTHROUGH' : 'NEXT SMALL EXPERIMENT'}</p><p>{data.celebration ?? data.recommendation}</p></article></section>
   </main>
 }

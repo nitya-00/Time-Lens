@@ -22,7 +22,7 @@ const expectedCategory = (task: string) => {
 
 export async function getPeriodAnalytics(days: number, endDate = new Date(), startDate?: Date) {
   const profile = await getLocalProfile()
-  const groups = (await getUserCategories(profile.id)).map((category) => category.name)
+  const groups = (await getUserCategories(profile.id, profile.categoriesInitialized)).map((category) => category.name)
   const end = day(endDate)
   const currentStart = startDate ? day(startDate) : shift(end, -(days - 1))
   const previousStart = shift(currentStart, -days)
