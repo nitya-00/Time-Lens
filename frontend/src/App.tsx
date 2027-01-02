@@ -75,6 +75,8 @@ function DailyLogPage() {
   const [categories, setCategories] = useState<Category[]>([])
   const [distractionOptions, setDistractionOptions] = useState<string[]>([])
   const [message, setMessage] = useState('')
+  const [loadedDate, setLoadedDate] = useState('')
+  const [loadErrorDate, setLoadErrorDate] = useState('')
   const [guest, setGuest] = useState(false)
   const [visibleHours, setVisibleHours] = useState(1)
   const [activeHour, setActiveHour] = useState(0)
@@ -83,23 +85,28 @@ function DailyLogPage() {
   const saving = useRef(new Set<number>())
   const versions = useRef<Record<number, number>>({})
   const debounceTimers = useRef<Record<number, ReturnType<typeof setTimeout>>>({})
+  const loadVersion = useRef(0)
 
   const loadDay = useCallback(async (selectedDate: string) => {
+    const version = ++loadVersion.current
     setMessage('')
+    setLoadErrorDate('')
     try {
       const logResponse = await apiFetch(`/api/daily-log/${selectedDate}`)
       if (logResponse.status === 401) { setGuest(true); return }
       if (!logResponse.ok) throw new Error('Could not load the daily log.')
       const loaded = await logResponse.json() as DailyLog
+      if (version !== loadVersion.current || dateRef.current !== selectedDate) return
       const lastUsed = loaded.blocks.reduce((last, block) => block.categoryId || block.activity || block.plannedTask || block.distraction !== 'NONE' ? Math.max(last, block.hourIndex) : last, -1)
       setVisibleHours(Math.max(1, lastUsed + 1))
       setActiveHour(Math.min(activeHour, Math.max(0, lastUsed + 1)))
       logRef.current = loaded
       setLog(loaded)
+      setLoadedDate(selectedDate)
       setCategories(loaded.categories)
       setDistractionOptions(loaded.distractionOptions)
     } catch {
-      setMessage('Unable to load this day. Please refresh and try again.')
+      if (version === loadVersion.current && dateRef.current === selectedDate) setLoadErrorDate(selectedDate)
     }
   }, [])
 
@@ -175,6 +182,7 @@ function DailyLogPage() {
   const distractionPercentage = filledBlocks ? Math.round((distractionBlocks / filledBlocks) * 100) : 0
   const selectedDay = new Date(`${date}T12:00:00`)
   const formattedDate = selectedDay.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
+  const isLoadingDay = loadedDate !== date && loadErrorDate !== date
 
   if (guest) return <GuestPreview eyebrow="TODAY" title="Your time has a pattern." description="TimeLens helps you see it. Build a calmer day, one focused hour at a time." points={['Plan a clear, flexible day', 'Keep a gentle record of your time', 'Less guilt. More clarity.']} cta="Start planning my day" />
 
@@ -184,6 +192,7 @@ function DailyLogPage() {
         <div><p className="eyebrow">{formattedDate}</p><h1>Daily log</h1><p className="daily-motto">One focused hour is still progress.</p></div>
         <section className="date-bar" aria-label="Choose a day"><button onClick={() => setDate(addDays(date, -1))} aria-label="Previous day">←</button><input name="logDate" type="date" value={date} onChange={(event) => setDate(event.target.value)} /><button onClick={() => setDate(localDateInput())}>Today</button><button onClick={() => setDate(addDays(date, 1))} aria-label="Next day">→</button></section>
       </header>
+      {isLoadingDay ? <section className="panel daily-loading" role="status" aria-live="polite">Loading {formattedDate}…</section> : loadErrorDate === date ? <p className="notice" role="alert">Unable to load this day. Please refresh and try again.</p> : <>
       <section className="daily-metrics" aria-label="Daily summary">
         <article><span className="metric-ring focus-ring" style={{ '--metric-progress': `${planCompletionPercentage}%` } as CSSProperties}><b>{planCompletionPercentage}%</b></span><div><strong>{completedPlannedBlocks} / {plannedBlocks}</strong><small>Plan complete</small></div></article>
         <article><span className="metric-ring plan-ring" style={{ '--metric-progress': `${plannedDayPercentage}%` } as CSSProperties}><b>{plannedDayPercentage}%</b></span><div><strong>{plannedBlocks}h</strong><small>Day planned</small></div></article>
@@ -195,6 +204,7 @@ function DailyLogPage() {
         <div className="hour-tabs" role="tablist" aria-label="Logged hours">{Array.from({ length: visibleHours }, (_, hourIndex) => <button type="button" role="tab" aria-selected={activeHour === hourIndex} key={hourIndex} onClick={() => setActiveHour(hourIndex)}>{hourLabel(hourIndex)}{log?.blocks[hourIndex]?.categoryId || log?.blocks[hourIndex]?.activity ? <i aria-label="has activity">●</i> : null}</button>)}<button type="button" className="hour-add" aria-label="Add next hour" disabled={visibleHours >= 24} onClick={() => { setActiveHour(visibleHours); setVisibleHours(count => Math.min(24, count + 1)) }}>+</button></div>
         {log?.blocks[activeHour] && (() => { const block = log.blocks[activeHour]; return <div className="hour-editor" role="tabpanel"><h2>{hourLabel(block.hourIndex)}</h2><div className="hour-fields"><label>Category<select name={`category-${block.hourIndex}`} value={block.categoryId ?? ''} onChange={event => { const category = categories.find(item => item.id === event.target.value); updateAndSave(block.hourIndex, { categoryId: event.target.value || null, category: category ? { name: category.name } : null }) }}><option value="">—</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label><label>Activity<input name={`activity-${block.hourIndex}`} value={block.activity ?? ''} placeholder="What did you do?" onChange={event => updateAndSave(block.hourIndex, { activity: event.target.value }, 700)} onBlur={() => { clearTimeout(debounceTimers.current[block.hourIndex]); void saveLatest(block.hourIndex) }} /></label><label>Planned task<select name={`plannedTask-${block.hourIndex}`} value={block.plannedTask ?? ''} onChange={event => updateAndSave(block.hourIndex, { plannedTask: event.target.value || null })}><option value="">Optional</option>{categories.map(category => <option key={category.id} value={category.name}>{category.name}</option>)}</select></label><label>Distraction<select name={`distraction-${block.hourIndex}`} value={distractionLabel(block)} onChange={event => { const label = event.target.value; updateAndSave(block.hourIndex, label ? { distraction: 'OTHER', customDistraction: label } : { distraction: 'NONE', customDistraction: null }) }}><option value="">None</option>{distractionLabel(block) && !distractionOptions.includes(distractionLabel(block)) && <option disabled value={distractionLabel(block)}>{distractionLabel(block)} (removed)</option>}{distractionOptions.map(label => <option key={label} value={label}>{label}</option>)}</select></label></div></div> })()}
       </section>
+      </>}
     </main>
   )
 }
