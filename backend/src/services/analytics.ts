@@ -35,11 +35,24 @@ export async function getPeriodAnalytics(days: number, endDate = new Date(), sta
   const filled = current.filter((block) => block.category)
   const totalSlots = days * 24
 
-  const categories = groups.map((name) => {
-    const hours = count(current, [name])
+  const categoryNames = [...new Set([...groups, ...current.flatMap(block => block.category ? [block.category.name] : [])])]
+  const categoryRows = categoryNames.map((name) => {
+    const exactHours = current.reduce((sum, block) => sum + categoryHours(block, name), 0)
+    const hours = roundHours(exactHours)
     const previousHours = count(previous, [name])
-    return { name, hours, percentage: Number(((hours / totalSlots) * 100).toFixed(1)), previousHours, changePercentage: change(hours, previousHours) }
+    return { name, hours, exactHours, previousHours, changePercentage: change(hours, previousHours) }
   })
+  const categoryTotal = filled.reduce((sum, block) => sum + Math.max(0, 1 - distractionHours(block)), 0)
+  const percentageTenths = categoryTotal ? categoryRows.map(item => item.exactHours / categoryTotal * 1000) : categoryRows.map(() => 0)
+  const allocatedTenths = percentageTenths.map(Math.floor)
+  let remainingTenths = categoryTotal ? 1000 - allocatedTenths.reduce((sum, value) => sum + value, 0) : 0
+  const byLargestRemainder = percentageTenths.map((value, index) => ({ index, remainder: value - Math.floor(value) })).sort((a, b) => b.remainder - a.remainder)
+  for (const item of byLargestRemainder) {
+    if (remainingTenths <= 0) break
+    allocatedTenths[item.index]++
+    remainingTenths--
+  }
+  const categories = categoryRows.map(({ exactHours: _exactHours, ...item }, index) => ({ ...item, percentage: allocatedTenths[index] / 10 }))
   const hourly = Array.from({ length: 24 }, (_, hourIndex) => {
     const blocks = current.filter((block) => block.hourIndex === hourIndex)
     return { hour: `${hourIndex}:00`, focus: count(blocks, ['Study', 'Work']), distractions: roundHours(blocks.reduce((sum, block) => sum + distractionHours(block), 0)) }
@@ -55,5 +68,5 @@ export async function getPeriodAnalytics(days: number, endDate = new Date(), sta
   }, {})
   const phoneDistractions = roundHours(current.filter(isPhoneUse).reduce((sum, block) => sum + distractionHours(block), 0))
 
-  return { days, loggedHours: filled.length, totalSlots, categories, hourly, planned: { total: planned.length, completed: completed.length, diverted: planned.length - completed.length, completionPercentage: planned.length ? Number(((completed.length / planned.length) * 100).toFixed(1)) : null }, distractions: distractionCounts, phoneDistractions, studyBreakdown, otherActivities: Object.entries(otherActivities).map(([name, hours]) => ({ name, hours })) }
+  return { days, loggedHours: filled.length, categoryHours: roundHours(categoryTotal), totalSlots, categories, hourly, planned: { total: planned.length, completed: completed.length, diverted: planned.length - completed.length, completionPercentage: planned.length ? Number(((completed.length / planned.length) * 100).toFixed(1)) : null }, distractions: distractionCounts, phoneDistractions, studyBreakdown, otherActivities: Object.entries(otherActivities).map(([name, hours]) => ({ name, hours })) }
 }
