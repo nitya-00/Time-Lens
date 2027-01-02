@@ -15,14 +15,17 @@ export const groups = {
 }
 export const prefix = 'consistency2027.'
 export const keys = Object.values(groups).flatMap(group => Object.keys(group))
+export type HabitGroups = Record<string, Record<string, string>>
+export const defaultHabitGroups = groups as HabitGroups
 const calendar = Array.from({ length: 365 }, (_, i) => new Date(Date.UTC(2027, 0, i + 1)).toISOString().slice(0, 10))
 
-export function summarize(today: string, rows: {date: Date, habit: string}[]) {
+export function summarize(today: string, rows: {date: Date, habit: string}[], habitGroups: HabitGroups = defaultHabitGroups) {
+  const activeKeys = Object.values(habitGroups).flatMap(group => Object.keys(group))
   const byDate = new Map<string, Set<string>>()
   for (const row of rows) {
     const date = row.date.toISOString().slice(0, 10)
     const key = row.habit.slice(prefix.length)
-    if (!keys.includes(key)) continue
+    if (!activeKeys.includes(key)) continue
     if (!byDate.has(date)) byDate.set(date, new Set())
     byDate.get(date)!.add(key)
   }
@@ -35,5 +38,5 @@ export function summarize(today: string, rows: {date: Date, habit: string}[]) {
     } else if (date < today) current = 0
     return {date, done}
   })
-  return {today, groups, days, achieved, current, longest}
+  return {today, groups: habitGroups, days, achieved, current, longest}
 }

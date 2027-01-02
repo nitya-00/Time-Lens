@@ -1,4 +1,3 @@
-import { hourLabel, distractionLabel, type Distraction } from './lib/hourly'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiFetch } from './lib/api'
@@ -17,13 +16,6 @@ type Friend = {
   active?: boolean
   canView?: boolean
 }
-type Day = {
-  date: string
-  hours: Record<string, number>
-  activities: { hourIndex: number, activity: string | null, category: string | null,
-    plannedTask?: string | null, distraction?: Distraction, customDistraction?: string | null }[]
-}
-
 function countDays({ from, to }: Dates) {
   const count = (Date.parse(to) - Date.parse(from)) / 86400000 + 1
   return count === 1 ? '1 day' : count + ' days'
@@ -62,9 +54,6 @@ function Sharing({ friend, busy, save }: { friend: Friend, busy: boolean, save: 
 
 export default function Friends() {
   const [friends, setFriends] = useState<Friend[]>([])
-  const [selected, select] = useState('')
-  const [viewDate, setViewDate] = useState('')
-  const [day, setDay] = useState<Day>()
   const [email, setEmail] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
@@ -73,51 +62,21 @@ export default function Friends() {
   const pending = useRef(false)
 
   useEffect(() => {
-    let controller: AbortController | undefined
+    const controller = new AbortController()
     async function load() {
-      controller?.abort()
-      if (document.hidden || pending.current) {
-        setDay(undefined)
-        setFriends([])
-        return
-      }
-      controller = new AbortController()
-      const { signal } = controller
+      if (document.hidden || pending.current) return
       try {
-        const response = await apiFetch('/api/friends', { signal })
+        const response = await apiFetch('/api/friends', { signal: controller.signal })
         if (!response.ok) {
           setFriends([])
-          setDay(undefined)
           setState(response.status === 401 ? 'guest' : 'error')
           return
         }
-        const rows: Friend[] = await response.json()
-        if (signal.aborted) return
-        setFriends(rows)
+        setFriends(await response.json() as Friend[])
         setState('ready')
-        const peer = rows.find(row => row.id === selected && row.canView)
-        if (!peer) {
-          setDay(undefined)
-          select('')
-          return
-        }
-        const dates = peer.viewDates
-        const date = dates && (viewDate >= dates.from && viewDate <= dates.to ? viewDate : dates.from)
-        if ((date ?? '') !== viewDate) {
-          setDay(undefined)
-          setViewDate(date ?? '')
-          return
-        }
-        const result = await apiFetch('/api/friends/' + selected + (date ? '/days/' + date : '/today'), { signal })
-        const data = result.ok ? await result.json() : undefined
-        if (!signal.aborted) {
-          setDay(data)
-          if (!result.ok) setNotice('This day is unavailable.')
-        }
       } catch {
-        if (!signal.aborted) {
+        if (!controller.signal.aborted) {
           setFriends([])
-          setDay(undefined)
           setState('error')
         }
       }
@@ -126,11 +85,11 @@ export default function Friends() {
     const timer = window.setInterval(load, 30000)
     document.addEventListener('visibilitychange', load)
     return () => {
-      controller?.abort()
+      controller.abort()
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', load)
     }
-  }, [selected, revision, viewDate])
+  }, [revision])
 
   async function change(path: string, method: string, body?: object) {
     if (pending.current) return
@@ -186,35 +145,8 @@ export default function Friends() {
               save={body => change(path, 'PATCH', body)} />
             <label><input name={`shareStatus-${friend.id}`} type="checkbox" disabled={busy} checked={friend.shareStatus}
               onChange={e => change(path, 'PATCH', { field: 'status', enabled: e.target.checked })} /> Share my active status</label>
-            {friend.canView ? <button onClick={() => {
-              setDay(undefined)
-              setViewDate(friend.viewDates?.from ?? '')
-              select(selected === friend.id ? '' : friend.id)
-            }}>{selected === friend.id ? 'Close day' : friend.viewDates ? 'View shared dates' : 'View their day'}</button> : <p className="quiet">Their day is private.</p>}
-            {friend.canView && selected === friend.id && friend.viewDates && <label>
-              {friend.viewDates.from} through {friend.viewDates.to} · {countDays(friend.viewDates)}
-              <input aria-label="View shared date" type="date" min={friend.viewDates.from} max={friend.viewDates.to}
-                value={viewDate} onChange={e => {
-                  if (!e.target.value || !e.target.validity.valid) return
-                  setDay(undefined)
-                  setViewDate(e.target.value)
-                }} />
-            </label>}
-            {friend.canView && selected === friend.id && day && <div>
-              <h3>{day.date} · {Object.values(day.hours).reduce((sum, hours) => sum + hours, 0)} hours logged</h3>
-              <p>{Object.entries(day.hours).map(([name, hours]) => name + ' ' + hours + 'h').join(' · ')}</p>
-              {day.activities.map(item => <article className="shared-hour" key={item.hourIndex}>
-                <strong>{hourLabel(item.hourIndex)}</strong>
-                <dl>
-                  <dt>Category</dt><dd>{item.category || '—'}</dd>
-                  <dt>Activity</dt><dd>{item.activity || '—'}</dd>
-                  {item.distraction !== undefined && <>
-                    <dt>Planned task</dt><dd>{item.plannedTask || '—'}</dd>
-                    <dt>Distraction</dt><dd>{distractionLabel(item) || 'None'}</dd>
-                  </>}
-                </dl>
-              </article>)}
-            </div>}
+            {friend.canView ? <Link className="button-link" to={`/friends/${friend.id}/day${friend.viewDates ? `?date=${friend.viewDates.from}` : ''}`}>View shared data</Link> : <p className="quiet">Their day is private.</p>}
+
           </>}
           {friend.state === 'received' && <button disabled={busy} onClick={() => change(path + '/accept', 'POST')}>Accept</button>}
           <button disabled={busy} onClick={() => {
