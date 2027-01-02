@@ -202,7 +202,7 @@ function DailyLogPage() {
       {message && <p className="notice" role="status">{message}</p>}
       <section className="hour-notebook panel" aria-label="Hourly daily log">
         <div className="hour-tabs" role="tablist" aria-label="Logged hours">{Array.from({ length: visibleHours }, (_, hourIndex) => <button type="button" role="tab" aria-selected={activeHour === hourIndex} key={hourIndex} onClick={() => setActiveHour(hourIndex)}>{hourLabel(hourIndex)}{log?.blocks[hourIndex]?.categoryId || log?.blocks[hourIndex]?.activity ? <i aria-label="has activity">●</i> : null}</button>)}<button type="button" className="hour-add" aria-label="Add next hour" disabled={visibleHours >= 24} onClick={() => { setActiveHour(visibleHours); setVisibleHours(count => Math.min(24, count + 1)) }}>+</button></div>
-        {log?.blocks[activeHour] && (() => { const block = log.blocks[activeHour]; return <div className="hour-editor" role="tabpanel"><h2>{hourLabel(block.hourIndex)}</h2><div className="hour-fields"><label>Category<select name={`category-${block.hourIndex}`} value={block.categoryId ?? ''} onChange={event => { const category = categories.find(item => item.id === event.target.value); updateAndSave(block.hourIndex, { categoryId: event.target.value || null, category: category ? { name: category.name } : null }) }}><option value="">—</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label><label>Activity<input name={`activity-${block.hourIndex}`} value={block.activity ?? ''} placeholder="What did you do?" onChange={event => updateAndSave(block.hourIndex, { activity: event.target.value }, 700)} onBlur={() => { clearTimeout(debounceTimers.current[block.hourIndex]); void saveLatest(block.hourIndex) }} /></label><label>Planned task<select name={`plannedTask-${block.hourIndex}`} value={block.plannedTask ?? ''} onChange={event => updateAndSave(block.hourIndex, { plannedTask: event.target.value || null })}><option value="">Optional</option>{categories.map(category => <option key={category.id} value={category.name}>{category.name}</option>)}</select></label><label>Distraction<select name={`distraction-${block.hourIndex}`} value={distractionLabel(block)} onChange={event => { const label = event.target.value; updateAndSave(block.hourIndex, label ? { distraction: 'OTHER', customDistraction: label } : { distraction: 'NONE', customDistraction: null }) }}><option value="">None</option>{distractionLabel(block) && !distractionOptions.includes(distractionLabel(block)) && <option disabled value={distractionLabel(block)}>{distractionLabel(block)} (removed)</option>}{distractionOptions.map(label => <option key={label} value={label}>{label}</option>)}</select></label></div></div> })()}
+        {log?.blocks[activeHour] && (() => { const block = log.blocks[activeHour]; return <div className="hour-editor table-frame" role="tabpanel"><table><thead><tr><th>Time</th><th>Category</th><th>Activity</th><th>Planned task</th><th>Distraction</th></tr></thead><tbody><tr><th scope="row">{hourLabel(block.hourIndex)}</th><td><select name={`category-${block.hourIndex}`} aria-label={`${hourLabel(block.hourIndex)} category`} value={block.categoryId ?? ''} onChange={event => { const category = categories.find(item => item.id === event.target.value); updateAndSave(block.hourIndex, { categoryId: event.target.value || null, category: category ? { name: category.name } : null }) }}><option value="">—</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></td><td><input name={`activity-${block.hourIndex}`} aria-label={`${hourLabel(block.hourIndex)} activity`} value={block.activity ?? ''} placeholder="What did you do?" onChange={event => updateAndSave(block.hourIndex, { activity: event.target.value }, 700)} onBlur={() => { clearTimeout(debounceTimers.current[block.hourIndex]); void saveLatest(block.hourIndex) }} /></td><td><select name={`plannedTask-${block.hourIndex}`} aria-label={`${hourLabel(block.hourIndex)} planned task`} value={block.plannedTask ?? ''} onChange={event => updateAndSave(block.hourIndex, { plannedTask: event.target.value || null })}><option value="">Optional</option>{categories.map(category => <option key={category.id} value={category.name}>{category.name}</option>)}</select></td><td><select name={`distraction-${block.hourIndex}`} aria-label={`${hourLabel(block.hourIndex)} distraction`} value={distractionLabel(block)} onChange={event => { const label = event.target.value; updateAndSave(block.hourIndex, label ? { distraction: 'OTHER', customDistraction: label } : { distraction: 'NONE', customDistraction: null }) }}><option value="">None</option>{distractionLabel(block) && !distractionOptions.includes(distractionLabel(block)) && <option disabled value={distractionLabel(block)}>{distractionLabel(block)} (removed)</option>}{distractionOptions.map(label => <option key={label} value={label}>{label}</option>)}</select></td></tr></tbody></table></div> })()}
       </section>
       </>}
     </main>
@@ -211,26 +211,36 @@ function DailyLogPage() {
 
 export default function App() {
   const [state, setState] = useState<'loading' | 'guest' | 'signedIn' | 'error'>('loading')
+  const [sessionAttempt, setSessionAttempt] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
+    let retries = 0
+    let retryTimer: ReturnType<typeof setTimeout> | undefined
     async function check() {
       try {
         const response = await apiFetch('/api/auth/session', { signal: controller.signal })
         if (!response.ok) throw new Error()
         const { authenticated } = await response.json()
+        retries = 0
         if (!controller.signal.aborted) setState(authenticated === true ? 'signedIn' : 'guest')
       } catch {
-        if (!controller.signal.aborted) setState('error')
+        if (controller.signal.aborted) return
+        retries += 1
+        if (retries <= 3) {
+          setState(current => current === 'signedIn' ? current : 'loading')
+          retryTimer = window.setTimeout(check, retries * 700)
+        } else setState(current => current === 'signedIn' ? current : 'error')
       }
     }
     void check()
     window.addEventListener('timelens-unauthorized', check)
     return () => {
       controller.abort()
+      if (retryTimer) window.clearTimeout(retryTimer)
       window.removeEventListener('timelens-unauthorized', check)
     }
-  }, [])
-  if (state === 'error') return <main>Could not check your session. <button onClick={() => location.reload()}>Retry</button></main>
+  }, [sessionAttempt])
+  if (state === 'error') return <main>Could not check your session. <button onClick={() => { setState('loading'); setSessionAttempt(attempt => attempt + 1) }}>Retry</button></main>
   if (state === 'loading') return <main>Checking your session…</main>
   if (state === 'guest') return <Suspense fallback="Loading sign in…"><Auth /></Suspense>
   return <SignedInApp />
